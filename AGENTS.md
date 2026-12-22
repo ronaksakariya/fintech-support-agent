@@ -1,0 +1,32 @@
+# Fintech Support Agent
+
+Portfolio project: AI customer support agent (RAG, tools, safe actions).
+Full spec: docs/implementation-plan.md. Read the relevant sections before starting any task.
+
+## Working rules
+- Work on ONE spec at a time. Never start the next spec until I say so.
+- Before coding a spec: read the plan sections it needs, restate the requirements, list the tasks, and wait for my approval.
+- Do only what the current spec requires. The plan's "Out of scope" list is strict.
+- Core rule: the LLM decides what to do; deterministic code decides whether it is allowed. Never give the LLM raw SQL or let it supply a user_id.
+- Use current stable library versions and check official docs for LangGraph, LangChain, Next.js and pgvector.
+- Secrets only in .env; commit .env.example only.
+- Before finishing a spec: run its "done when" checks, show me the results, update this file with run and test commands, and commit.
+
+## Specs (plan phases in brackets)
+1. Foundation and fake bank (Phases 1-2)
+2. Policy knowledge base (Phase 3)
+3. Read-only agent (Phase 4)
+4. Safe actions (Phase 5)
+5. Backend API (Phase 6)
+6. Chat UI (Phase 7)
+7. Polish and ship (Phase 8)
+
+## Spec 1 commands
+- Default local development: `docker compose up -d db`, then run the backend and frontend locally as documented in `README.md`.
+- From `backend/`: `cp ../.env .env && uv sync && uv run alembic upgrade head && uv run uvicorn app.main:app --reload`.
+- From `frontend/`: `npm install && npm run dev`.
+- Optional full stack: `docker compose --profile full up --build` from the repository root.
+- Check the API shell: `curl http://localhost:8000/health`.
+- From `backend/`, seed or reset demo data with `uv run python -m app.scripts.seed` and `uv run python -m app.scripts.reset`.
+- Clear policy rows too: add `--include-policies` to the reset command.
+- Run backend checks against the local Compose database: `cd backend && uv run --env-file .env pytest`.
