@@ -39,10 +39,30 @@ Run these commands from `backend/` after copying the root `.env` as shown above:
 uv run python -m app.scripts.seed
 uv run python -m app.scripts.reset
 uv run python -m app.scripts.reset --include-policies
-uv run --env-file .env pytest
+uv run --env-file .env pytest -m "not model_download"
 ```
 
-The root `.env` points `DATABASE_URL` and `TEST_DATABASE_URL` at the host-published PostgreSQL port. The test suite includes a seed-reset-seed round-trip against that database.
+The root `.env` points `DATABASE_URL` and `TEST_DATABASE_URL` at the host-published PostgreSQL port. The normal test command includes the seed-reset-seed round-trip and skips model-backed checks.
+
+## Policy knowledge base
+
+Policy ingestion is explicit; starting the API does not load the model or ingest documents. From `backend/`, install the CPU-only PyTorch dependencies, then ingest the eight Markdown policies:
+
+```sh
+uv sync
+uv run --env-file .env python -m app.rag.ingest
+```
+
+The model uses the default Hugging Face cache outside the repository. Try retrieval from the command line:
+
+```sh
+uv run --env-file .env python -m app.rag.search "How many free ATM withdrawals are included each month?"
+uv run --env-file .env python -m app.rag.search --show-all "What temperature should I bake sourdough bread?"
+```
+
+The default cutoff is `0.50`, set by `RETRIEVAL_MIN_SIMILARITY`. `--show-all` prints the top current-policy results and their scores regardless of that cutoff.
+
+Skip model-dependent checks with `uv run --env-file .env pytest -m "not model_download"`. To run the small model-backed retrieval check after ingestion, use `uv run --env-file .env pytest -m model_download`.
 
 ## Optional full-stack containers
 

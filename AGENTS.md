@@ -29,4 +29,10 @@ Full spec: docs/implementation-plan.md. Read the relevant sections before starti
 - Check the API shell: `curl http://localhost:8000/health`.
 - From `backend/`, seed or reset demo data with `uv run python -m app.scripts.seed` and `uv run python -m app.scripts.reset`.
 - Clear policy rows too: add `--include-policies` to the reset command.
-- Run backend checks against the local Compose database: `cd backend && uv run --env-file .env pytest`.
+- Run backend checks against the local Compose database, skipping model-backed checks: `cd backend && uv run --env-file .env pytest -m "not model_download"`.
+
+## Spec 2 commands
+- Ingest or replace policy chunks from `backend/`: `uv run --env-file .env python -m app.rag.ingest`.
+- Try retrieval: `uv run --env-file .env python -m app.rag.search "your question"`; use `--show-all` to inspect scores below the cutoff.
+- Skip model-backed retrieval checks: `uv run --env-file .env pytest -m "not model_download"`.
+- Run model-backed retrieval checks after ingestion: `uv run --env-file .env pytest -m model_download`.
