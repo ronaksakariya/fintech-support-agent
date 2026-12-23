@@ -36,3 +36,9 @@ Full spec: docs/implementation-plan.md. Read the relevant sections before starti
 - Try retrieval: `uv run --env-file .env python -m app.rag.search "your question"`; use `--show-all` to inspect scores below the cutoff.
 - Skip model-backed retrieval checks: `uv run --env-file .env pytest -m "not model_download"`.
 - Run model-backed retrieval checks after ingestion: `uv run --env-file .env pytest -m model_download`.
+
+## Spec 3 commands
+- Start a new read-only CLI conversation from `backend/`: `uv run --env-file .env python -m app.agent.cli --user-id <demo-user-uuid>`.
+- Resume a conversation with the printed checkpoint thread ID: add `--thread-id <thread-id>`.
+- Configure Groq with `GROQ_API_KEY`; configure tracing with both `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY`. Missing Langfuse credentials disable tracing with a warning.
+- Run read-only tool and checkpoint checks from `backend/`: `uv run --env-file .env pytest tests/test_agent_read_tools.py -q`.

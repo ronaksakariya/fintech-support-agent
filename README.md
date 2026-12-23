@@ -1,6 +1,6 @@
 # Fintech Support Agent
 
-Spec 1 provides the local foundation and deterministic fake bank. It contains a FastAPI health endpoint and a placeholder Next.js page; later specs add policy ingestion and customer support behavior.
+The project has a deterministic fake bank, a policy knowledge base, and a read-only support agent. Later specs add safe write actions, the customer API, and the chat UI.
 
 ## Local development
 
@@ -63,6 +63,25 @@ uv run --env-file .env python -m app.rag.search --show-all "What temperature sho
 The default cutoff is `0.50`, set by `RETRIEVAL_MIN_SIMILARITY`. `--show-all` prints the top current-policy results and their scores regardless of that cutoff.
 
 Skip model-dependent checks with `uv run --env-file .env pytest -m "not model_download"`. To run the small model-backed retrieval check after ingestion, use `uv run --env-file .env pytest -m model_download`.
+
+## Read-only agent CLI
+
+Set `GROQ_API_KEY` in the untracked root `.env` and copy it to `backend/.env`. The default model is `openai/gpt-oss-20b`; override it with `LLM_MODEL`. Langfuse tracing runs when both Langfuse keys are configured and is disabled with a warning otherwise.
+
+After seeding the database and ingesting policies, find a demo account ID with a local SQL client:
+
+```sql
+SELECT id, name FROM users ORDER BY name;
+```
+
+From `backend/`, start a new CLI conversation or resume one by reusing its printed thread ID:
+
+```sh
+uv run --env-file .env python -m app.agent.cli --user-id <demo-user-uuid>
+uv run --env-file .env python -m app.agent.cli --user-id <demo-user-uuid> --thread-id <thread-id>
+```
+
+The CLI uses PostgreSQL checkpoints. Account tools are read-only and always scope data to the `--user-id` supplied to graph runtime config.
 
 ## Optional full-stack containers
 

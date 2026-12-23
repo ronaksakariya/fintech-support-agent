@@ -5,3 +5,7 @@ Use Python 3.12 and `uv`. From this directory, run `uv sync`, then `uv run alemb
 Ingest or replace policy chunks explicitly with `uv run --env-file .env python -m app.rag.ingest`. Try a query with `uv run --env-file .env python -m app.rag.search "your question"`; add `--show-all` to display below-cutoff scores.
 
 Run non-model tests with `uv run --env-file .env pytest -m "not model_download"`. After ingestion, run the model-backed retrieval examples with `uv run --env-file .env pytest -m model_download`.
+
+For the read-only CLI, set `GROQ_API_KEY` in `.env`, then run `uv run --env-file .env python -m app.agent.cli --user-id <demo-user-uuid>`. Reuse the printed thread ID with `--thread-id <thread-id>` to continue a checkpointed conversation. The default model is `openai/gpt-oss-20b`. Langfuse tracing is enabled when both Langfuse keys are configured; otherwise the CLI warns and continues without tracing.
+
+Run the agent tool-schema and Postgres checkpoint tests with `uv run --env-file .env pytest tests/test_agent_read_tools.py -q`.
