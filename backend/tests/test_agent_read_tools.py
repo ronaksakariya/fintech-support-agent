@@ -98,6 +98,9 @@ async def test_postgres_checkpointer_retains_earlier_cli_turns() -> None:
             "list_transactions",
             "get_transaction",
             "list_cards",
+            "block_card",
+            "raise_complaint",
+            "create_ticket",
         ]
 
         tool_messages = [message for message in card_result["messages"] if isinstance(message, ToolMessage)]

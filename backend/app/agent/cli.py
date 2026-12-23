@@ -9,6 +9,7 @@ from langfuse import Langfuse
 from langfuse.langchain import CallbackHandler
 from sqlalchemy import select
 from sqlalchemy.engine import make_url
+from langgraph.types import Command
 
 from app.agent.graph import build_graph, graph_run_config
 from app.config import settings
@@ -17,7 +18,7 @@ from app.models import User
 
 
 def _parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="Chat with the read-only demo support agent.")
+    parser = argparse.ArgumentParser(description="Chat with the demo customer support agent.")
     parser.add_argument("--user-id", required=True, type=UUID, help="Seeded demo user's UUID")
     parser.add_argument(
         "--thread-id",
@@ -75,6 +76,42 @@ def _message_text(content: object) -> str:
     return str(content)
 
 
+def _confirmation_input(response: str) -> tuple[bool, str | None]:
+    normalized = response.strip().casefold()
+    if normalized in {"yes", "y"}:
+        return True, None
+    if normalized in {"no", "n", "cancel"}:
+        return False, None
+    return False, response.strip()
+
+
+async def _invoke_turn(graph, question: str, config: dict) -> dict:
+    result = await graph.ainvoke(
+        {
+            "messages": [HumanMessage(content=question)],
+            "write_actions_this_turn": 0,
+        },
+        config=config,
+    )
+    while result.get("__interrupt__"):
+        pause = result["__interrupt__"][0].value
+        confirmation = pause.get("confirmation", "Confirm this action?")
+        print(f"Confirmation: {confirmation}")
+        print("Type yes to approve, no to cancel, or enter a new message to cancel and continue.")
+        try:
+            response = input("Confirm: ")
+        except EOFError:
+            response = "no"
+        approved, new_message = _confirmation_input(response)
+        result = await graph.ainvoke(
+            Command(resume={"approved": approved}), config=config
+        )
+        if new_message:
+            print("Action cancelled. Handling your message as a new turn.")
+            return await _invoke_turn(graph, new_message, config)
+    return result
+
+
 async def _chat(user_id: UUID, thread_id: str, model: ChatGroq) -> None:
     from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
 
@@ -89,7 +126,7 @@ async def _chat(user_id: UUID, thread_id: str, model: ChatGroq) -> None:
                 user_id=str(user_id), thread_id=thread_id, callbacks=callbacks
             )
             print(f"Thread ID: {thread_id}")
-            print("Type /exit to end this chat. The agent is read-only.")
+            print("Type /exit to end this chat. Write actions require your confirmation.")
             while True:
                 try:
                     question = input("You: ").strip()
@@ -100,9 +137,7 @@ async def _chat(user_id: UUID, thread_id: str, model: ChatGroq) -> None:
                 if not question:
                     continue
                 try:
-                    result = await graph.ainvoke(
-                        {"messages": [HumanMessage(content=question)]}, config=config
-                    )
+                    result = await _invoke_turn(graph, question, config)
                     print(f"Agent: {_message_text(result['messages'][-1].content)}")
                 except Exception as exc:
                     print(f"Agent run failed: {exc}", file=sys.stderr)
@@ -125,8 +160,8 @@ async def _main() -> int:
         print(f"No seeded demo user found for {args.user_id}.", file=sys.stderr)
         return 2
     thread_id = args.thread_id or str(uuid4())
-    if len(thread_id) > 255:
-        print("Thread ID must be at most 255 characters.", file=sys.stderr)
+    if len(thread_id) > 128:
+        print("Thread ID must be at most 128 characters.", file=sys.stderr)
         return 2
 
     print(f"Signed in as {user_name} ({args.user_id}).")

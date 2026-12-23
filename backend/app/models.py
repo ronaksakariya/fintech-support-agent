@@ -88,7 +88,15 @@ class Complaint(Base):
 
 class Ticket(Base):
     __tablename__ = "tickets"
-    __table_args__ = (CheckConstraint("status IN ('open', 'closed')", name="ck_tickets_status"),)
+    __table_args__ = (
+        CheckConstraint("status IN ('open', 'closed')", name="ck_tickets_status"),
+        Index(
+            "uq_tickets_open_thread",
+            "thread_id",
+            unique=True,
+            postgresql_where=text("status = 'open'"),
+        ),
+    )
 
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
     user_id: Mapped[UUID] = mapped_column(Uuid, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)

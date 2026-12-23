@@ -1,6 +1,6 @@
 # Fintech Support Agent
 
-The project has a deterministic fake bank, a policy knowledge base, and a read-only support agent. Later specs add safe write actions, the customer API, and the chat UI.
+The project has a deterministic fake bank, a policy knowledge base, and a support agent with guarded, confirmation-based actions. Later specs add the customer API and chat UI.
 
 ## Local development
 
@@ -64,7 +64,7 @@ The default cutoff is `0.50`, set by `RETRIEVAL_MIN_SIMILARITY`. `--show-all` pr
 
 Skip model-dependent checks with `uv run --env-file .env pytest -m "not model_download"`. To run the small model-backed retrieval check after ingestion, use `uv run --env-file .env pytest -m model_download`.
 
-## Read-only agent CLI
+## Support agent CLI
 
 Set `GROQ_API_KEY` in the untracked root `.env` and copy it to `backend/.env`. The default model is `openai/gpt-oss-20b`; override it with `LLM_MODEL`. Langfuse tracing runs when both Langfuse keys are configured and is disabled with a warning otherwise.
 
@@ -81,7 +81,13 @@ uv run --env-file .env python -m app.agent.cli --user-id <demo-user-uuid>
 uv run --env-file .env python -m app.agent.cli --user-id <demo-user-uuid> --thread-id <thread-id>
 ```
 
-The CLI uses PostgreSQL checkpoints. Account tools are read-only and always scope data to the `--user-id` supplied to graph runtime config.
+The CLI uses PostgreSQL checkpoints. Read tools scope data to the supplied `--user-id`. The agent can block a card, raise a complaint, or open a support ticket after showing a database-backed confirmation; type `yes` to approve or `no` to cancel. Any other text cancels the pending action and is handled as a new message. Only one write action runs per turn. Applied actions and rejections are recorded in `audit_log`.
+
+Run the safe-action tests, including their real-Postgres checks, from `backend/`:
+
+```sh
+uv run --env-file .env pytest tests/test_agent_safe_actions.py -q
+```
 
 ## Optional full-stack containers
 

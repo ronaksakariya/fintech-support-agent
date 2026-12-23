@@ -38,7 +38,12 @@ Full spec: docs/implementation-plan.md. Read the relevant sections before starti
 - Run model-backed retrieval checks after ingestion: `uv run --env-file .env pytest -m model_download`.
 
 ## Spec 3 commands
-- Start a new read-only CLI conversation from `backend/`: `uv run --env-file .env python -m app.agent.cli --user-id <demo-user-uuid>`.
+- Start a new CLI conversation from `backend/`: `uv run --env-file .env python -m app.agent.cli --user-id <demo-user-uuid>`.
 - Resume a conversation with the printed checkpoint thread ID: add `--thread-id <thread-id>`.
 - Configure Groq with `GROQ_API_KEY`; configure tracing with both `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY`. Missing Langfuse credentials disable tracing with a warning.
-- Run read-only tool and checkpoint checks from `backend/`: `uv run --env-file .env pytest tests/test_agent_read_tools.py -q`.
+- Run agent tool and checkpoint checks from `backend/`: `uv run --env-file .env pytest tests/test_agent_read_tools.py -q`.
+
+## Spec 4 commands
+- In the CLI, `yes` approves a displayed write confirmation and `no` declines it. Other text cancels the pending write and starts a new turn with that text.
+- The supported actions are card blocking, complaints on eligible transactions, and support tickets. Only one write action is processed per turn; each decision is audited.
+- Run safe-action tests against the local Compose database from `backend/`: `uv run --env-file .env pytest tests/test_agent_safe_actions.py -q`.
