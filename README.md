@@ -1,6 +1,6 @@
 # Fintech Support Agent
 
-The project has a deterministic fake bank, a policy knowledge base, and a support agent with guarded, confirmation-based actions. Later specs add the customer API and chat UI.
+The project has a deterministic fake bank, a policy knowledge base, and a support API with guarded, confirmation-based agent actions. The chat UI is added in a later spec.
 
 ## Local development
 
@@ -88,6 +88,24 @@ Run the safe-action tests, including their real-Postgres checks, from `backend/`
 ```sh
 uv run --env-file .env pytest tests/test_agent_safe_actions.py -q
 ```
+
+## Backend API
+
+Set `JWT_SECRET` in the untracked `.env` (use `openssl rand -hex 32`) and copy it to `backend/.env`. The default token lifetime is 60 minutes. From `backend/`, start FastAPI with `uv run --env-file .env uvicorn app.main:app --reload`.
+
+The API exposes `GET /demo-users`, `POST /auth/demo-login`, authenticated `GET /me`, and authenticated `POST /chat/stream` and `/chat/resume`. Chat endpoints stream `token`, `sources`, `tool_status`, `confirmation_required`, `done`, and `error` SSE events. Threads are namespaced to the authenticated user. Chat requests are limited to 4,000 characters and 30 requests per user per minute; override with `API_MESSAGE_MAX_CHARS` and `API_RATE_LIMIT_PER_MINUTE`.
+
+Example login and account lookup:
+
+```sh
+curl http://localhost:8000/demo-users
+curl -X POST http://localhost:8000/auth/demo-login \
+  -H 'Content-Type: application/json' \
+  -d '{"user_id":"PASTE_DEMO_USER_UUID"}'
+curl http://localhost:8000/me -H 'Authorization: Bearer PASTE_ACCESS_TOKEN'
+```
+
+Run API tests against PostgreSQL with `uv run --env-file .env pytest tests/test_api.py -q`. They use a fake model for streaming checks, so no Groq request is made.
 
 ## Optional full-stack containers
 

@@ -47,3 +47,8 @@ Full spec: docs/implementation-plan.md. Read the relevant sections before starti
 - In the CLI, `yes` approves a displayed write confirmation and `no` declines it. Other text cancels the pending write and starts a new turn with that text.
 - The supported actions are card blocking, complaints on eligible transactions, and support tickets. Only one write action is processed per turn; each decision is audited.
 - Run safe-action tests against the local Compose database from `backend/`: `uv run --env-file .env pytest tests/test_agent_safe_actions.py -q`.
+
+## Spec 5 commands
+- Set `JWT_SECRET` in `backend/.env` to a random value of at least 32 bytes; `JWT_EXPIRE_MINUTES` defaults to 60.
+- Run the local API from `backend/`: `uv run --env-file .env uvicorn app.main:app --reload`.
+- Run API authentication, thread ownership, rate limit, masking and SSE tests from `backend/`: `uv run --env-file .env pytest tests/test_api.py -q`.

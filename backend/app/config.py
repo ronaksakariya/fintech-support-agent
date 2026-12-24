@@ -10,6 +10,11 @@ class Settings(BaseSettings):
     retrieval_min_similarity: float = Field(default=0.50, ge=0.0, le=1.0)
     groq_api_key: SecretStr | None = None
     llm_model: str = "openai/gpt-oss-20b"
+    jwt_secret: SecretStr | None = None
+    jwt_expire_minutes: int = Field(default=60, gt=0, le=1440)
+    frontend_origin: str = "http://localhost:3000"
+    api_message_max_chars: int = Field(default=4000, gt=0)
+    api_rate_limit_per_minute: int = Field(default=30, gt=0)
     max_tool_loops: int = Field(default=8, ge=1, le=32)
     langfuse_public_key: str | None = None
     langfuse_secret_key: SecretStr | None = None

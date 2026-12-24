@@ -135,7 +135,11 @@ def build_graph(
 
         # Keep interrupt() first in this node: LangGraph reruns the node on resume.
         decision = interrupt(
-            {"action": call["name"], "confirmation": state["confirmation_text"]}
+            {
+                "action": call["name"],
+                "confirmation": state["confirmation_text"],
+                "args": call["args"],
+            }
         )
         if isinstance(decision, dict) and decision.get("approved") is True:
             result = await execute_action(

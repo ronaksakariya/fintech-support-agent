@@ -36,3 +36,5 @@ models/
 *.log
 .DS_Store
 .idea/
+
+docs/implementation-plan.md

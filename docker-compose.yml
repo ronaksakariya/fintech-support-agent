@@ -22,6 +22,17 @@ services:
     environment:
       DATABASE_URL: ${CONTAINER_DATABASE_URL:-postgresql+asyncpg://fintech:fintech-local@db:5432/fintech_support}
       TEST_DATABASE_URL: ${CONTAINER_DATABASE_URL:-postgresql+asyncpg://fintech:fintech-local@db:5432/fintech_support}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      LLM_MODEL: ${LLM_MODEL:-openai/gpt-oss-20b}
+      JWT_SECRET: ${JWT_SECRET:-}
+      JWT_EXPIRE_MINUTES: ${JWT_EXPIRE_MINUTES:-60}
+      FRONTEND_ORIGIN: ${FRONTEND_ORIGIN:-http://localhost:3000}
+      API_MESSAGE_MAX_CHARS: ${API_MESSAGE_MAX_CHARS:-4000}
+      API_RATE_LIMIT_PER_MINUTE: ${API_RATE_LIMIT_PER_MINUTE:-30}
+      MAX_TOOL_LOOPS: ${MAX_TOOL_LOOPS:-8}
+      LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-}
+      LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-}
+      LANGFUSE_HOST: ${LANGFUSE_HOST:-}
     command: ["sh", "-c", "uv run alembic upgrade head && uv run uvicorn app.main:app --host 0.0.0.0 --port 8000"]
     ports:
       - "${BACKEND_PORT:-8000}:8000"
