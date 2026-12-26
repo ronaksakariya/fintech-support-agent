@@ -1,30 +1,76 @@
 @import "tailwindcss";
+@import "tw-animate-css";
+@source "../node_modules/streamdown/dist/*.js";
+
+@custom-variant dark (&:is(.dark *));
 
 :root {
   color-scheme: light;
-  font-family: Arial, Helvetica, sans-serif;
-  background: #f8fafc;
-  color: #0f172a;
+  --background: #f5f7fa;
+  --card: #ffffff;
+  --popover: #ffffff;
+  --foreground: #14213d;
+  --muted: #eef1f6;
+  --muted-foreground: #53607a;
+  --border: #dce1eb;
+  --input: #7f8a9e;
+  --primary: #2743b5;
+  --primary-hover: #1f3696;
+  --primary-foreground: #ffffff;
+  --accent: #e9edfb;
+  --destructive: #b3261e;
+  --destructive-foreground: #ffffff;
+  --success: #17663a;
+  --success-background: #e5f4eb;
+  --warning: #7a4a00;
+  --warning-background: #fff2d2;
+  --danger: #9e1f18;
+  --danger-background: #fce9e7;
+}
+.dark {
+  color-scheme: dark;
+  --background: #0f1524;
+  --card: #172033;
+  --popover: #172033;
+  --foreground: #e8ecf5;
+  --muted: #202b42;
+  --muted-foreground: #a3aec6;
+  --border: #2a3550;
+  --input: #6b7aa1;
+  --primary: #8ea2ff;
+  --primary-hover: #a8b8ff;
+  --primary-foreground: #0f1524;
+  --accent: #253259;
+  --destructive: #f2867e;
+  --destructive-foreground: #0f1524;
+  --success: #7fd8a0;
+  --success-background: #12301f;
+  --warning: #f2c26b;
+  --warning-background: #33260a;
+  --danger: #ff9d96;
+  --danger-background: #3a1715;
 }
 
-body {
-  margin: 0;
-}
-
-.shell {
-  min-height: 100vh;
-  display: grid;
-  place-content: center;
-  gap: 0.5rem;
-  padding: 2rem;
-  text-align: center;
-}
-
-.shell h1 {
-  margin: 0;
-  font-size: 2rem;
-}
-
-.shell p {
-  color: #475569;
+@theme inline {
+  --color-background: var(--background);
+  --color-card: var(--card);
+  --color-popover: var(--popover);
+  --color-foreground: var(--foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-accent: var(--accent);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-success: var(--success);
+  --color-success-background: var(--success-background);
+  --color-warning: var(--warning);
+  --color-warning-background: var(--warning-background);
+  --color-danger: var(--danger);
+  --color-danger-background: var(--danger-background);
+  --font-sans: var(--font-ibm-plex-sans);
+  --font-mono: var(--font-ibm-plex-mono);
 }

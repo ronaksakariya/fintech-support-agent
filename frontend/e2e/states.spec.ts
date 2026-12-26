@@ -1,0 +1,150 @@
+import { expect, test } from "@playwright/test";
+import { accountFixture, demoUser, fulfillSse, installPickerMocks, signIn } from "./fixtures";
+
+const threadId = `${demoUser.id}:9d63cb1d-225f-4f9b-9757-cf00937926c1`;
+
+test("shows customer-load error, retries, and shows empty account data", async ({ page }) => {
+  let userFetches = 0;
+  await installPickerMocks(page);
+  await page.unroute("**/api/demo-users");
+  await page.route("**/api/demo-users", async (route) => {
+    userFetches += 1;
+    if (userFetches === 1) {
+      await route.fulfill({ status: 502, json: { error: "down" } });
+      return;
+    }
+    await route.fulfill({ json: [demoUser] });
+  });
+  await page.route("**/api/me", (route) => route.fulfill({ json: accountFixture({ cards: false, transactions: false }) }));
+  await page.goto("/");
+  await expect(page.getByText("Couldn’t load demo customers.", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Try again" }).click();
+  await page.getByRole("button", { name: /Aarav Mehta/ }).click();
+  await page.waitForURL("**/chat");
+  await expect(page.getByText("No cards on this account.")).toBeVisible();
+  await expect(page.getByText("No recent transactions.")).toBeVisible();
+});
+
+test("shows the account skeleton while /me is loading", async ({ page }) => {
+  let releaseAccount: (() => void) | undefined;
+  const accountGate = new Promise<void>((resolve) => { releaseAccount = resolve; });
+  await installPickerMocks(page);
+  await page.route("**/api/me", async (route) => {
+    await accountGate;
+    await route.fulfill({ json: accountFixture() });
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: /Aarav Mehta/ }).click();
+  await page.waitForURL("**/chat");
+  await expect(page.getByRole("status", { name: "Loading account details" })).toBeVisible();
+  releaseAccount?.();
+  await expect(page.getByText("Metro Foods")).toBeVisible();
+});
+
+test("returns to the picker when the session expires", async ({ page }) => {
+  await installPickerMocks(page);
+  await page.route("**/api/me", (route) => route.fulfill({ status: 401, json: { error: "expired" } }));
+  await page.goto("/");
+  await page.getByRole("button", { name: /Aarav Mehta/ }).click();
+  await page.waitForURL("**/chat");
+  await page.waitForURL("**/?session=expired");
+  await expect(page.getByText("Your demo session ended. Choose a customer again.")).toBeVisible();
+});
+
+test("shows tool progress, first-token waiting, and retries a failed reply", async ({ page }) => {
+  await signIn(page);
+  let streamCalls = 0;
+  let releaseStream: (() => void) | undefined;
+  const streamGate = new Promise<void>((resolve) => { releaseStream = resolve; });
+  await page.route("**/api/chat/stream", async (route) => {
+    streamCalls += 1;
+    if (streamCalls === 1) {
+      await streamGate;
+      await fulfillSse(route, [
+        ["tool_status", { status: "Checking your transactions" }],
+        ["token", { text: "I found your recent transactions." }],
+        ["done", { thread_id: threadId }],
+      ]);
+    } else if (streamCalls === 2) {
+      await route.fulfill({ status: 502, json: { error: "down" } });
+    } else {
+      await fulfillSse(route, [["token", { text: "The service is back." }], ["done", { thread_id: threadId }]]);
+    }
+  });
+
+  const composer = page.getByRole("textbox", { name: "Message support" });
+  await composer.fill("Show my recent transactions");
+  await composer.press("Enter");
+  await expect(page.getByRole("status")).toContainText("Working on it");
+  releaseStream?.();
+  await expect(page.getByText("I found your recent transactions.")).toBeVisible();
+
+  await composer.fill("Is my card active?");
+  await composer.press("Enter");
+  await expect(page.getByText("Can’t reach the support service.", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByText("The service is back.")).toBeVisible();
+});
+
+test("shows access denied and honors the 429 Retry-After duration", async ({ page }) => {
+  await signIn(page);
+  await page.route("**/api/chat/stream", async (route) => {
+    const { message } = route.request().postDataJSON() as { message: string };
+    if (message === "denied") {
+      await route.fulfill({ status: 403, json: { error: "denied" } });
+      return;
+    }
+    await route.fulfill({
+      status: 429,
+      headers: { "Retry-After": "42" },
+      json: { error: "limited" },
+    });
+  });
+
+  const composer = page.getByRole("textbox", { name: "Message support" });
+  await composer.fill("denied");
+  await composer.press("Enter");
+  await expect(page.getByText("This chat isn’t available to you.", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "New chat" }).last().click();
+  await composer.fill("rate");
+  await composer.press("Enter");
+  await expect(page.getByText(/Wait 42 seconds and try again\./)).toBeVisible();
+});
+
+test("does not resend a failed confirmation resume and reloads account data", async ({ page }) => {
+  await signIn(page);
+  let meCalls = 0;
+  await page.unroute("**/api/me");
+  await page.route("**/api/me", async (route) => {
+    meCalls += 1;
+    await route.fulfill({ json: accountFixture() });
+  });
+  await page.route("**/api/chat/stream", (route) => fulfillSse(route, [
+    ["confirmation_required", {
+      action: "block_card",
+      confirmation: "Block your Visa card ending 1234?",
+      args: { card_id: "e12cdb4b-2780-4a74-bae5-a61cb1d722b4" },
+    }],
+    ["done", { thread_id: threadId }],
+  ]));
+  let resumeCalls = 0;
+  await page.route("**/api/chat/resume", async (route) => {
+    resumeCalls += 1;
+    await route.fulfill({ status: 503, json: { error: "unavailable" } });
+  });
+
+  await page.getByRole("button", { name: "Block my card" }).click();
+  await expect(page.getByText("Metro Foods")).toBeVisible();
+  await page.getByRole("button", { name: "Block card" }).click();
+  await expect(page.getByRole("region", { name: "Support chat" }).getByRole("alert")).toContainText("We couldn’t confirm the result.");
+  await page.waitForTimeout(300);
+  expect(resumeCalls).toBe(1);
+  expect(meCalls).toBe(2);
+});
+
+test("shows backend-down state when the stream connection fails", async ({ page }) => {
+  await signIn(page);
+  await page.route("**/api/chat/stream", (route) => route.abort("failed"));
+  await page.getByRole("button", { name: "What is the card blocking policy?" }).click();
+  await expect(page.getByText("Can’t reach the support service.", { exact: true })).toBeVisible();
+});
