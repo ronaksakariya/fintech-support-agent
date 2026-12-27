@@ -1,23 +1,21 @@
 import {
-  ArrowRight, Banknote, Clock3, Copy, CreditCard, FileQuestion, Headphones,
+  ArrowRight, Banknote, Clock3, Copy, CreditCard, FileQuestion, TrendingUp,
   History, LoaderCircle, LockKeyhole, MessageSquareText, ReceiptText, UserRound,
   type LucideIcon,
 } from "lucide-react";
 import type { DemoUser } from "@/lib/schemas";
 
-// Match stable IDs from backend/app/scripts/seed.py independently of sort order.
-// These are demo topics, not live account status.
-const scenarios: Record<string, { label: string; icon: LucideIcon }> = {
-  "6f8caaef-41d3-5c1a-b0b5-d4cf436e2315": { label: "Failed payment", icon: ReceiptText },
-  "636ba382-4abb-59a6-a78e-67bdcfef0242": { label: "Pending payment", icon: Clock3 },
-  "8280f730-3c06-56aa-9133-0b4c893b0a16": { label: "Duplicate charge", icon: Copy },
-  "c4c84b0f-ad03-5ddc-a86b-3fe0884a697a": { label: "Payment reversal", icon: History },
-  "0b56e2d3-5742-5c5e-9fff-f280fef7a72e": { label: "Blocked card", icon: LockKeyhole },
-  "2ff8aebe-552b-5581-b24d-35069389f581": { label: "Multiple cards", icon: CreditCard },
-  "18944253-ab7b-5218-806b-e67519c0867d": { label: "Existing complaint", icon: MessageSquareText },
-  "35c01955-33f3-5913-ad8b-84f8b9bc146b": { label: "Empty transaction history", icon: FileQuestion },
-  "846c8a54-cdbd-5ae2-81e1-7aced92e3ad6": { label: "Matching amounts", icon: Banknote },
-  "23790879-34d6-50f5-8a7a-d15fc8992f1a": { label: "General support", icon: Headphones },
+const icons: Record<string, LucideIcon> = {
+  "Failed payment": ReceiptText,
+  "Pending payment": Clock3,
+  "Duplicate charge": Copy,
+  "Payment reversal": History,
+  "Blocked card": LockKeyhole,
+  "Multiple active cards": CreditCard,
+  "Existing complaint": MessageSquareText,
+  "Empty transaction history": FileQuestion,
+  "Matching amounts": Banknote,
+  "Unusual spending": TrendingUp,
 };
 
 type Props = {
@@ -27,8 +25,7 @@ type Props = {
 };
 
 export function CustomerOption({ user, pendingUserId, onSelect }: Props) {
-  const scenario = scenarios[user.id];
-  const Icon = scenario?.icon ?? UserRound;
+  const Icon = icons[user.scenario ?? ""] ?? UserRound;
   const pending = pendingUserId === user.id;
   return (
     <button
@@ -42,8 +39,8 @@ export function CustomerOption({ user, pendingUserId, onSelect }: Props) {
         <Icon size={20} strokeWidth={1.75} aria-hidden="true" />
       </span>
       <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
-        <span className="block text-[15px] leading-5 font-semibold tracking-tight">{scenario?.label ?? user.name}</span>
-        {scenario && <span className="mt-1 block text-[13px] leading-5 text-muted-foreground">{user.name}</span>}
+        <span className="block text-[15px] leading-5 font-semibold tracking-tight">{user.scenario ?? user.name}</span>
+        {user.scenario && <span className="mt-1 block text-[13px] leading-5 text-muted-foreground">{user.name}{user.profile && ` · ${user.profile}`}</span>}
       </span>
       {pending ? (
         <LoaderCircle className="shrink-0 text-primary motion-safe:animate-spin" aria-label="Signing in" size={18} />

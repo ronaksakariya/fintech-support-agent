@@ -6,6 +6,8 @@ from pydantic import BaseModel, Field
 class DemoUser(BaseModel):
     id: UUID
     name: str
+    profile: str
+    scenario: str
 
 
 class DemoLoginRequest(BaseModel):
@@ -29,6 +31,11 @@ class TransactionResponse(BaseModel):
     id: UUID
     reference_code: str
     merchant: str
+    category: str
+    direction: str
+    payment_method: str
+    transaction_type: str
+    description: str
     amount_minor: int
     currency: str
     status: str
@@ -39,6 +46,8 @@ class TransactionResponse(BaseModel):
 class MeResponse(BaseModel):
     id: UUID
     name: str
+    balance_minor: int
+    profile: str
     cards: list[CardResponse]
     recent_transactions: list[TransactionResponse]
 

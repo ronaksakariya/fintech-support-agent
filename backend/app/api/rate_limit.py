@@ -29,6 +29,15 @@ async def enforce_chat_rate_limit(user: User = Depends(get_current_user)) -> Non
         recent.append(now)
 
 
+async def prune_idle_buckets() -> None:
+    cutoff = monotonic() - _WINDOW_SECONDS
+    async with _lock:
+        for user_id in list(_requests):
+            recent = _requests[user_id]
+            if not recent or recent[-1] <= cutoff:
+                del _requests[user_id]
+
+
 async def clear_rate_limit_state() -> None:
     async with _lock:
         _requests.clear()

@@ -29,6 +29,10 @@ class User(Base):
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
     name: Mapped[str] = mapped_column(String(120), nullable=False)
     email: Mapped[str] = mapped_column(String(255), nullable=False, unique=True)
+    opening_balance_minor: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    demo_template_id: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    demo_anchor: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
     balance_minor: Mapped[int] = mapped_column(Integer, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
 
@@ -48,6 +52,9 @@ class Card(Base):
 class Transaction(Base):
     __tablename__ = "transactions"
     __table_args__ = (
+        CheckConstraint("direction IN ('debit', 'credit')", name="ck_transactions_direction"),
+        CheckConstraint("direction <> 'credit' OR NOT debited", name="ck_transactions_credit"),
+        Index("ix_transactions_user_created", "user_id", "created_at"),
         CheckConstraint("currency = 'INR'", name="ck_transactions_currency"),
         CheckConstraint("status IN ('success', 'failed', 'pending', 'reversed')", name="ck_transactions_status"),
         CheckConstraint("amount_minor >= 0", name="ck_transactions_amount_nonnegative"),
@@ -58,6 +65,11 @@ class Transaction(Base):
     card_id: Mapped[UUID | None] = mapped_column(Uuid, ForeignKey("cards.id", ondelete="SET NULL"))
     reference_code: Mapped[str] = mapped_column(String(32), nullable=False, unique=True)
     merchant: Mapped[str] = mapped_column(String(120), nullable=False)
+    category: Mapped[str] = mapped_column(String(40), nullable=False, server_default="Other")
+    direction: Mapped[str] = mapped_column(String(6), nullable=False, server_default="debit")
+    payment_method: Mapped[str] = mapped_column(String(24), nullable=False, server_default="card")
+    transaction_type: Mapped[str] = mapped_column(String(24), nullable=False, server_default="purchase")
+    description: Mapped[str] = mapped_column(String(160), nullable=False, server_default="")
     amount_minor: Mapped[int] = mapped_column(Integer, nullable=False)
     currency: Mapped[str] = mapped_column(String(3), nullable=False, server_default="INR")
     status: Mapped[str] = mapped_column(String(16), nullable=False)

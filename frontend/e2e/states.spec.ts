@@ -4,8 +4,8 @@ import { accountFixture, demoUser, fulfillSse, installPickerMocks, signIn } from
 const threadId = `${demoUser.id}:9d63cb1d-225f-4f9b-9757-cf00937926c1`;
 
 test("keeps the picker and chat on the same palette across both themes", async ({ page }) => {
-  const failed = { id: "6f8caaef-41d3-5c1a-b0b5-d4cf436e2315", name: "Demo Customer 01" };
-  const pending = { id: "636ba382-4abb-59a6-a78e-67bdcfef0242", name: "Demo Customer 02" };
+  const failed = { id: "6f8caaef-41d3-5c1a-b0b5-d4cf436e2315", name: "Demo Customer 01", scenario: "Failed payment", profile: "Salaried employee" };
+  const pending = { id: "636ba382-4abb-59a6-a78e-67bdcfef0242", name: "Demo Customer 02", scenario: "Pending payment", profile: "College student" };
   await installPickerMocks(page);
   await page.route("**/api/demo-users", (route) => route.fulfill({ json: [pending, failed] }));
   await page.route("**/api/me", (route) => route.fulfill({ json: { ...accountFixture(), ...failed } }));
@@ -76,7 +76,7 @@ test("shows the account skeleton while /me is loading", async ({ page }) => {
   await page.waitForURL("**/chat");
   await expect(page.getByRole("status", { name: "Loading account details" })).toBeVisible();
   releaseAccount?.();
-  await expect(page.getByText("Metro Foods")).toBeVisible();
+  await expect(page.getByText("Metro Foods", { exact: true })).toBeVisible();
 });
 
 test("returns to the picker when the session expires", async ({ page }) => {
@@ -172,7 +172,7 @@ test("does not resend a failed confirmation resume and reloads account data", as
   });
 
   await page.getByRole("button", { name: "Block my card" }).click();
-  await expect(page.getByText("Metro Foods")).toBeVisible();
+  await expect(page.getByText("Metro Foods", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Block card" }).click();
   await expect(page.getByRole("region", { name: "Support chat" }).getByRole("alert")).toContainText("We couldn’t confirm the result.");
   await page.waitForTimeout(300);
@@ -185,4 +185,48 @@ test("shows backend-down state when the stream connection fails", async ({ page 
   await page.route("**/api/chat/stream", (route) => route.abort("failed"));
   await page.getByRole("button", { name: "What is the card blocking policy?" }).click();
   await expect(page.getByText("Can’t reach the support service.", { exact: true })).toBeVisible();
+});
+
+test("shows pending debits without a credit sign and resets only on confirmation", async ({ page }) => {
+  const account = accountFixture({ status: "blocked" });
+  Object.assign(account.recent_transactions[0], { status: "pending", debited: false });
+  await signIn(page, account);
+  const panel = page.getByRole("complementary", { name: "Account details" });
+  await expect(panel.getByText("₹7,513.00")).toBeVisible();
+  await expect(panel.getByText("₹1,299.00", { exact: true })).toBeVisible();
+  await panel.getByText("Metro Foods", { exact: true }).click();
+  await expect(panel.getByText(/Food & Dining · UPI/)).toBeVisible();
+  await expect(panel.getByText("Blocked")).toBeVisible();
+  let resets = 0;
+  await page.route("**/api/session", async (route) => {
+    expect(route.request().method()).toBe("PUT");
+    resets++;
+    account.cards[0].status = "active";
+    await route.fulfill({ json: { authenticated: true } });
+  });
+  await panel.getByRole("button", { name: "Reset demo" }).click();
+  await page.getByRole("button", { name: "Cancel" }).click();
+  expect(resets).toBe(0);
+  await panel.getByRole("button", { name: "Reset demo" }).click();
+  await page.getByRole("button", { name: "Reset account" }).click();
+  await expect(panel.getByText("Active")).toBeVisible();
+  expect(resets).toBe(1);
+});
+
+test("shows salary as a credit in the mobile account panel", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 780 });
+  const account = accountFixture();
+  Object.assign(account.recent_transactions[0], {
+    direction: "credit", category: "Income", payment_method: "bank_transfer", transaction_type: "salary",
+    status: "success", debited: false, merchant: "Cedar Payroll", description: "Cedar Payroll · Salary",
+  });
+  await signIn(page, account);
+  await page.getByRole("button", { name: "Account" }).click();
+  const panel = page.getByRole("dialog", { name: "Account details" });
+  await expect(panel.getByText("+₹1,299.00", { exact: true })).toBeVisible();
+  await panel.getByText("Cedar Payroll", { exact: true }).click();
+  await expect(panel.getByText(/Income · Bank transfer/)).toBeVisible();
+  await panel.getByRole("button", { name: "Reset demo" }).click();
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(panel).toBeVisible();
 });

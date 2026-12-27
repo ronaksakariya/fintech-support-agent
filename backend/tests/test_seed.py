@@ -25,7 +25,7 @@ def test_seed_scenarios_are_deterministic_and_complete() -> None:
     tx_by_user = {user.id: [row for row in tx_a if row.user_id == user.id] for user in users_a}
     empty_user = next(user for user in users_a if user.email == "demo08@example.test")
     assert len(tx_by_user[empty_user.id]) == 0
-    assert all(10 <= len(rows) <= 30 for user_id, rows in tx_by_user.items() if user_id != empty_user.id)
+    assert all(200 <= len(rows) <= 500 for user_id, rows in tx_by_user.items() if user_id != empty_user.id)
 
     failed = next(row for row in tx_a if row.status == "failed")
     pending = next(row for row in tx_a if row.status == "pending")
@@ -69,3 +69,37 @@ def test_seed_scenarios_are_deterministic_and_complete() -> None:
     hnsw = next(index for index in Base.metadata.tables["policy_chunks"].indexes if index.name == "ix_policy_chunks_embedding_hnsw")
     assert hnsw.dialect_options["postgresql"]["using"] == "hnsw"
     assert hnsw.dialect_options["postgresql"]["ops"] == {"embedding": "vector_cosine_ops"}
+
+
+def test_profiles_reconcile_and_cover_the_year():
+    anchor = datetime(2028, 2, 29, 12, tzinfo=UTC)
+    users, cards, rows, complaints = build_seed_data(anchor)
+    assert len({row.reference_code for row in rows}) == len(rows)
+    assert len({row.category for row in rows if row.transaction_type == "purchase"}) >= 15
+    assert {row.payment_method for row in rows} == {"card", "ATM", "UPI", "bank_transfer"}
+    for user in users:
+        history = [row for row in rows if row.user_id == user.id]
+        balance = user.opening_balance_minor
+        for row in history:
+            assert user.created_at <= row.created_at <= anchor
+            assert row.category and row.description
+            assert row.merchant not in ("", "Merchant 1")
+            if row.payment_method in ("card", "ATM"):
+                card = next(c for c in cards if c.id == row.card_id)
+                assert card.user_id == user.id
+                assert card.blocked_at is None or card.blocked_at > row.created_at
+            else:
+                assert row.card_id is None
+            if row.direction == "credit":
+                assert not row.debited
+                balance += row.amount_minor
+            elif row.debited and row.reversed_at is None:
+                balance -= row.amount_minor
+        assert user.balance_minor == balance
+        if history:
+            assert (anchor - min(r.created_at for r in history)).days >= 365
+            assert sum(r.category == "Subscriptions" for r in history) == 12
+            assert sum(r.category == "Rent" for r in history) == 12
+            assert any(r.transaction_type == "refund" for r in history)
+    assert any(r.user_id == users[9].id and r.amount_minor == 8200000 for r in rows)
+    assert any(r.user_id == users[6].id and r.id == complaints[0].transaction_id for r in rows)

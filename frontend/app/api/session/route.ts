@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { demoLoginRequestSchema, tokenResponseSchema } from "@/lib/schemas";
 import { backendUrl, unavailableResponse } from "@/lib/server/backend";
-import { SESSION_COOKIE } from "@/lib/server/session";
+import { getSessionToken, SESSION_COOKIE } from "@/lib/server/session";
 
 export async function POST(request: Request) {
   let input: unknown;
@@ -16,13 +16,21 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Choose a valid demo customer." }, { status: 400 });
   }
 
+  return issueSession("/auth/demo-login", {
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(parsedInput.data),
+  });
+}
+
+export async function PUT() {
+  const token = await getSessionToken();
+  if (!token) return NextResponse.json({ error: "Your demo session ended." }, { status: 401 });
+  return issueSession("/auth/demo-reset", { headers: { Authorization: `Bearer ${token}` } });
+}
+
+async function issueSession(path: string, init: RequestInit) {
   try {
-    const upstream = await fetch(backendUrl("/auth/demo-login"), {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(parsedInput.data),
-      cache: "no-store",
-    });
+    const upstream = await fetch(backendUrl(path), { ...init, method: "POST", cache: "no-store" });
     if (!upstream.ok) {
       return NextResponse.json(
         { error: "Could not start a demo session. Try choosing that customer again." },

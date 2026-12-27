@@ -27,6 +27,11 @@ def _transaction_data(row: Transaction) -> dict[str, object]:
         "transaction_id": str(row.id),
         "reference_code": row.reference_code,
         "merchant": row.merchant,
+        "direction": row.direction,
+        "category": row.category,
+        "transaction_type": row.transaction_type,
+        "payment_method": row.payment_method,
+        "description": row.description,
         "amount_minor": row.amount_minor,
         "currency": row.currency,
         "status": row.status,
@@ -109,7 +114,7 @@ async def list_transactions(
     *,
     runtime: ToolRuntime,
 ) -> str:
-    """List newest account transactions, filtered by amount in paise, date, or status."""
+    """List at most 10 newest matching transactions, filtered by amount in paise, date, or status."""
     user_id = _runtime_user_id(runtime)
     rows = await transactions_for_user(
         user_id,

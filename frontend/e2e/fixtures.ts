@@ -11,10 +11,17 @@ export function accountFixture({ cards = true, transactions = true, status = "ac
   return {
     id: demoUser.id,
     name: demoUser.name,
+    profile: "Salaried employee",
+    balance_minor: 751300,
     cards: cards ? [{ id: cardId, last4: "1234", network: "Visa", status }] : [],
     recent_transactions: transactions ? [{
       id: "1f1955ed-1f5e-4d35-9baf-df52a71b33ac",
       reference_code: "TXN-DEMO-01",
+      direction: "debit",
+      category: "Food & Dining",
+      payment_method: "UPI",
+      transaction_type: "purchase",
+      description: "Metro Foods · Purchase",
       merchant: "Metro Foods",
       amount_minor: 129900,
       currency: "INR",

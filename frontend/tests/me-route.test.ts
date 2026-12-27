@@ -22,10 +22,17 @@ describe("account route", () => {
       Response.json({
         id: userId,
         name: "Aarav Mehta",
+        profile: "Salaried employee",
+        balance_minor: 751300,
         cards: [{ id: cardId, last4: "1234", network: "Visa", status: "active" }],
         recent_transactions: [{
           id: transactionId,
           reference_code: "TXN-DEMO-01",
+          direction: "debit",
+          category: "Food & Dining",
+          payment_method: "UPI",
+          transaction_type: "purchase",
+          description: "Metro Foods · Purchase",
           merchant: "Metro Foods",
           amount_minor: 129900,
           currency: "INR",

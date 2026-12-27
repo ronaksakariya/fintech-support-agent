@@ -3,6 +3,8 @@ import { z } from "zod";
 export const demoUserSchema = z.object({
   id: z.string().uuid(),
   name: z.string().min(1),
+  profile: z.string().min(1).optional(),
+  scenario: z.string().min(1).optional(),
 });
 
 export const demoUsersSchema = z.array(demoUserSchema);
@@ -30,6 +32,11 @@ export const transactionSchema = z.object({
   id: z.string().uuid(),
   reference_code: z.string().min(1),
   merchant: z.string().min(1),
+  category: z.string().min(1),
+  direction: z.enum(["debit", "credit"]),
+  transaction_type: z.string().min(1),
+  payment_method: z.string().min(1),
+  description: z.string(),
   amount_minor: z.number().int().nonnegative(),
   currency: z.string().length(3),
   status: z.enum(["success", "failed", "pending", "reversed"]),
@@ -40,6 +47,8 @@ export const transactionSchema = z.object({
 export const meResponseSchema = z.object({
   id: z.string().uuid(),
   name: z.string().min(1),
+  profile: z.string().min(1),
+  balance_minor: z.number().int(),
   cards: z.array(cardSchema),
   recent_transactions: z.array(transactionSchema).max(10),
 });

@@ -65,6 +65,6 @@ async def get_current_user(
         raise unauthorized from None
 
     user = await session.scalar(select(User).where(User.id == user_id))
-    if user is None:
+    if user is None or user.demo_template_id is None or user.expires_at is None or user.expires_at <= datetime.now(UTC):
         raise unauthorized
     return user

@@ -1,6 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { POST } from "@/app/api/session/route";
+import { PUT, POST } from "@/app/api/session/route";
 import { GET } from "@/app/api/demo-users/route";
+
+vi.mock("@/lib/server/session", () => ({
+  getSessionToken: async () => "private-demo-cookie",
+  SESSION_COOKIE: "fintech_demo_session",
+}));
 
 const userId = "08a5b66b-1eb0-4ed2-a747-69489e0f1b7c";
 const accessToken = "mock-backend-jwt-that-must-stay-in-the-cookie";
@@ -55,6 +60,20 @@ describe("demo session routes", () => {
       "http://backend.test:8000/auth/demo-login",
       expect.objectContaining({ method: "POST" }),
     );
+  });
+
+  it("rotates the httpOnly cookie on authenticated reset", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      Response.json({ access_token: accessToken, token_type: "bearer", expires_in: 3600 }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    vi.stubEnv("BACKEND_URL", "http://backend.test:8000");
+    const response = await PUT();
+    expect(await response.json()).toEqual({ authenticated: true });
+    expect(response.headers.get("set-cookie")).toContain(accessToken);
+    expect(fetchMock).toHaveBeenCalledWith("http://backend.test:8000/auth/demo-reset", {
+      method: "POST", headers: { Authorization: "Bearer private-demo-cookie" }, cache: "no-store",
+    });
   });
 
   it("rejects invalid customer IDs without calling the backend", async () => {

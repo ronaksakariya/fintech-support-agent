@@ -7,6 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agent.tools_read import cards_for_user, transactions_for_user
+from app.api.demo_sessions import reset_demo, start_demo
 from app.api.dependencies import get_session
 from app.api.rate_limit import enforce_chat_rate_limit
 from app.api.schemas import (
@@ -19,9 +20,10 @@ from app.api.schemas import (
     TokenResponse,
     TransactionResponse,
 )
-from app.api.security import create_access_token, get_current_user
+from app.api.security import get_current_user
 from app.api.streaming import encode_sse, stream_agent_events
 from app.config import settings
+from app.demo_bank import PROFILES, TEMPLATES
 from app.models import User
 
 router = APIRouter()
@@ -54,22 +56,26 @@ def _sse_response(events: AsyncIterator[tuple[str, object]]) -> StreamingRespons
 
 @router.get("/demo-users", response_model=list[DemoUser], tags=["auth"])
 async def list_demo_users(session: AsyncSession = Depends(get_session)) -> list[DemoUser]:
-    users = await session.scalars(select(User).order_by(User.name, User.id))
-    return [DemoUser(id=user.id, name=user.name) for user in users]
+    users = await session.scalars(select(User).where(User.id.in_(list(TEMPLATES))).order_by(User.name, User.id))
+    result = []
+    for user in users:
+        profile = PROFILES[TEMPLATES[user.id]]
+        result.append(DemoUser(id=user.id, name=user.name, profile=profile.title, scenario=profile.scenario))
+    return result
 
 
 @router.post("/auth/demo-login", response_model=TokenResponse, tags=["auth"])
 async def demo_login(
     request: DemoLoginRequest, session: AsyncSession = Depends(get_session)
 ) -> TokenResponse:
-    user = await session.scalar(select(User).where(User.id == request.user_id))
-    if user is None:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Unknown demo user.")
-    token = create_access_token(user.id)
-    return TokenResponse(
-        access_token=token,
-        expires_in=settings.jwt_expire_minutes * 60,
-    )
+    return await start_demo(session, request.user_id)
+
+
+@router.post("/auth/demo-reset", response_model=TokenResponse, tags=["auth"])
+async def demo_reset(
+    user: User = Depends(get_current_user), session: AsyncSession = Depends(get_session)
+) -> TokenResponse:
+    return await reset_demo(session, user.id)
 
 
 @router.get("/me", response_model=MeResponse, tags=["account"])
@@ -79,6 +85,8 @@ async def me(user: User = Depends(get_current_user)) -> MeResponse:
     return MeResponse(
         id=user.id,
         name=user.name,
+        profile=PROFILES[TEMPLATES[user.demo_template_id]].title,
+        balance_minor=user.balance_minor,
         cards=[
             CardResponse(id=card.id, last4=card.last4, network=card.network, status=card.status)
             for card in cards
@@ -88,6 +96,11 @@ async def me(user: User = Depends(get_current_user)) -> MeResponse:
                 id=transaction.id,
                 reference_code=transaction.reference_code,
                 merchant=transaction.merchant,
+                category=transaction.category,
+                direction=transaction.direction,
+                payment_method=transaction.payment_method,
+                transaction_type=transaction.transaction_type,
+                description=transaction.description,
                 amount_minor=transaction.amount_minor,
                 currency=transaction.currency,
                 status=transaction.status,

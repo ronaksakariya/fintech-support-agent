@@ -247,7 +247,7 @@ export function ChatWorkspace() {
   const showWaiting = chat.phase === "streaming" && !chat.messages.at(-1)?.text && !chat.toolStatus;
   const empty = chat.messages.length === 0;
   const accountPanel = (
-    <AccountPanel account={account} loading={accountLoading} error={accountError} onRetry={retryAccount} />
+    <AccountPanel resetDisabled={chat.phase === "streaming" || chat.phase === "resuming"} account={account} loading={accountLoading} error={accountError} onRetry={retryAccount} />
   );
 
   return (

@@ -25,7 +25,8 @@ test("streams a policy answer with citation metadata and keeps the JWT out of pa
   await citation.click();
   await expect(page.getByText("card-blocking-01")).toBeVisible();
   await expect(page.getByText("Reversed")).toBeVisible();
-  await expect(page.getByText("−₹1,299.00")).toBeVisible();
+  // Reversals have no net effect on the current balance.
+  await expect(page.getByText("₹1,299.00", { exact: true })).toBeVisible();
 });
 
 test("requires a click before resume approval and refreshes card status from /me", async ({ page }) => {
@@ -161,6 +162,7 @@ test("reveals the transaction reference on demand and offers help for a failed d
   account.recent_transactions[0].status = "failed";
   await signIn(page, account);
   await expect(page.getByRole("button", { name: /Why was I debited/ })).toBeVisible();
+  await expect(page.getByText("−₹1,299.00", { exact: true })).toBeVisible();
   await expect(page.getByText("TXN-DEMO-01")).toBeHidden();
   await page.getByText("Metro Foods", { exact: true }).click();
   await expect(page.getByText("TXN-DEMO-01")).toBeVisible();

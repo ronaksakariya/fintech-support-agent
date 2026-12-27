@@ -84,7 +84,7 @@ export default function Home() {
           Choose a demo customer
         </h1>
         <p className="mt-2.5 mb-7 text-center text-sm text-balance text-muted-foreground sm:mb-9 sm:text-base">
-          Explore a support scenario with a fictional account.
+          Choose a scenario to start a private session with fictional data.
         </p>
         {sessionExpired && (
           <p className="mb-5 rounded-xl bg-warning-background px-4 py-3 text-center text-sm text-warning" role="status">

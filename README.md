@@ -1,6 +1,6 @@
 # Fintech Support Agent
 
-The project has a deterministic fake bank, a policy knowledge base, and a support API with guarded, confirmation-based agent actions. The chat UI is added in a later spec.
+The project has a deterministic fake bank, a policy knowledge base, and a support API with guarded, confirmation-based agent actions. The Next.js chat UI offers ten fictional customer scenarios.
 
 ## Local development
 
@@ -21,7 +21,7 @@ uv run alembic upgrade head
 uv run uvicorn app.main:app --reload
 ```
 
-The backend reads `.env` from its working directory. In another terminal, start the placeholder frontend:
+The backend reads `.env` from its working directory. In another terminal, start the frontend:
 
 ```sh
 cd frontend
@@ -30,6 +30,16 @@ npm run dev
 ```
 
 The API health check is at `http://localhost:8000/health`; the frontend is at `http://localhost:3000`.
+
+## Demo accounts
+
+For an existing seeded database, run `uv run alembic upgrade head` in `backend/`, restart the API and select a customer again. The migration retains existing bank rows. On a new database, run the seed command below once after migrating.
+
+- Selecting a customer creates a private demo with a new account ID. Tabs in one browser profile share the session cookie. Use a private window or another browser profile to try two independent sessions.
+- The generator creates 3,330 transactions across ten templates. Nine have 12 months of activity and Customer 08 starts with no history. Customer 10 includes an unusual electronics purchase. Each login generates just the selected profile relative to the current time.
+- Transactions distinguish the purchase category, payment method, direction, type and settlement status. Amounts are integer paise. Posted credits increase the balance, unreversed debits reduce it, and a failed payment can still be debited. The sidebar and agent list still return at most ten recent matches.
+- **Reset demo** in the account panel restores this visitor’s original scenario, clears their chat, card changes, tickets and complaints, and replaces their session. **New chat** keeps the same bank data. **Switch customer** clears the browser cookie. The API removes expired visitor records and their chat checkpoints in five-minute cleanup cycles. Session lifetime defaults to 60 minutes.
+- To check isolation, select Customer 01 in two independent browser sessions, block the card in one and refresh the other. Only the first should show a blocked card. Reset that demo and check that the card is active again.
 
 ## Fake bank and tests
 
@@ -41,6 +51,8 @@ uv run python -m app.scripts.reset
 uv run python -m app.scripts.reset --include-policies
 uv run --env-file .env pytest -m "not model_download"
 ```
+
+**Both seed and reset replace all bank records**, including active demos. Use the UI for an individual reset. The PostgreSQL round-trip test also replaces bank records. Point both `DATABASE_URL` and `TEST_DATABASE_URL` at a separate migrated and seeded test database before running the suite.
 
 The root `.env` points `DATABASE_URL` and `TEST_DATABASE_URL` at the host-published PostgreSQL port. The normal test command includes the seed-reset-seed round-trip and skips model-backed checks.
 
@@ -93,7 +105,7 @@ uv run --env-file .env pytest tests/test_agent_safe_actions.py -q
 
 Set `JWT_SECRET` in the untracked `.env` (use `openssl rand -hex 32`) and copy it to `backend/.env`. The default token lifetime is 60 minutes. From `backend/`, start FastAPI with `uv run --env-file .env uvicorn app.main:app --reload`.
 
-The API exposes `GET /demo-users`, `POST /auth/demo-login`, authenticated `GET /me`, and authenticated `POST /chat/stream` and `/chat/resume`. Chat endpoints stream `token`, `sources`, `tool_status`, `confirmation_required`, `done`, and `error` SSE events. Threads are namespaced to the authenticated user. Chat requests are limited to 4,000 characters and 30 requests per user per minute; override with `API_MESSAGE_MAX_CHARS` and `API_RATE_LIMIT_PER_MINUTE`.
+The API exposes `GET /demo-users`, `POST /auth/demo-login`, authenticated `POST /auth/demo-reset`, `GET /me`, and authenticated `POST /chat/stream` and `/chat/resume`. Chat endpoints stream `token`, `sources`, `tool_status`, `confirmation_required`, `done`, and `error` SSE events. Threads are namespaced to the authenticated user. Chat requests are limited to 4,000 characters and 30 requests per user per minute; override with `API_MESSAGE_MAX_CHARS` and `API_RATE_LIMIT_PER_MINUTE`.
 
 Example login and account lookup:
 

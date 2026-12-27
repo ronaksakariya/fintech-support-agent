@@ -1,4 +1,5 @@
 import { ChevronDown, LockKeyhole, Wifi } from "lucide-react";
+import { ResetDemo } from "@/components/account/reset-demo";
 import { CopyButton } from "@/components/chat/copy-button";
 import { TransactionStatus } from "@/components/account/transaction-status";
 import type { MeResponse } from "@/lib/schemas";
@@ -8,6 +9,7 @@ type Props = {
   loading: boolean;
   error: string | null;
   onRetry: () => void;
+  resetDisabled: boolean;
 };
 
 function BankCard({ card, name }: { card: MeResponse["cards"][number]; name: string }) {
@@ -40,6 +42,8 @@ function Transaction({ row }: { row: MeResponse["recent_transactions"][number] }
   const amount = new Intl.NumberFormat("en-IN", {
     style: "currency", currency: row.currency, minimumFractionDigits: 2, maximumFractionDigits: 2,
   }).format(row.amount_minor / 100);
+  const sign = row.status === "reversed" ? "" : row.direction === "credit" ? "+" : row.debited ? "−" : "";
+  const method = { card: "Card", UPI: "UPI", ATM: "ATM", bank_transfer: "Bank transfer" }[row.payment_method];
   const date = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(new Date(row.created_at));
   const initials = row.merchant.split(/\s+/).slice(0, 2).map((word) => word[0]).join("").toUpperCase();
   return (
@@ -49,16 +53,21 @@ function Transaction({ row }: { row: MeResponse["recent_transactions"][number] }
           <span aria-hidden="true" className="merchant-avatar grid size-9 shrink-0 place-items-center rounded-full bg-muted text-xs font-semibold">{initials}</span>
           <span className="min-w-0 flex-1">
             <span className="block truncate text-sm font-medium group-open:whitespace-normal group-open:[overflow-wrap:anywhere]">{row.merchant}</span>
-            <span className="mt-1 block text-xs text-muted-foreground">{date}</span>
+            <span className="mt-1 block truncate text-xs text-muted-foreground">{row.category} · {date}</span>
           </span>
           <span className="flex flex-col items-end gap-1">
-            <span className="text-sm font-medium tabular-nums">{row.debited ? "−" : "+"}{amount}</span>
+            <span className="text-sm font-medium tabular-nums">{sign}{amount}</span>
             <TransactionStatus status={row.status} />
           </span>
           <ChevronDown size={14} className="shrink-0 text-muted-foreground transition-transform group-open:rotate-180" aria-hidden="true" />
         </summary>
         <div className="mb-3 rounded-xl bg-muted px-3 py-2 text-xs">
-          <p className="mt-1 text-muted-foreground">Transaction reference</p>
+          <p className="font-medium">{row.description || row.merchant}</p>
+          <p className="mt-1 text-muted-foreground">
+            {row.category} · {method ?? row.payment_method} · {date}
+          </p>
+          {row.status === "failed" && <p className="mt-1">{row.debited ? "Amount debited" : "No debit"}</p>}
+          <p className="mt-3 text-muted-foreground">Transaction reference</p>
           <div className="flex items-center justify-between gap-1">
             <code className="break-all">{row.reference_code}</code>
             <CopyButton value={row.reference_code} label="Copy transaction reference" />
@@ -69,7 +78,7 @@ function Transaction({ row }: { row: MeResponse["recent_transactions"][number] }
   );
 }
 
-export function AccountPanel({ account, loading, error, onRetry }: Props) {
+export function AccountPanel({ account, loading, error, onRetry, resetDisabled }: Props) {
   return (
     <aside className="chat-scroll h-full min-h-0 overflow-y-auto bg-card px-5 pb-6 sm:px-6" aria-label="Account details">
       {loading ? (
@@ -91,9 +100,18 @@ export function AccountPanel({ account, loading, error, onRetry }: Props) {
               {account.name.split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase()}
             </span>
             <div className="min-w-0">
-              <p className="text-xs text-muted-foreground">Signed in as</p>
+              <p className="text-xs text-muted-foreground">{account.profile}</p>
               <h2 className="truncate text-base font-semibold tracking-tight">{account.name}</h2>
             </div>
+          </div>
+          <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="text-xs text-muted-foreground">Demo balance</p>
+              <p className="mt-0.5 text-lg font-semibold tracking-tight tabular-nums">
+                {new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" }).format(account.balance_minor / 100)}
+              </p>
+            </div>
+            <ResetDemo disabled={resetDisabled} />
           </div>
           <section aria-label="Your cards">
             {account.cards.length === 0 ? (

@@ -41,7 +41,7 @@ async def test_seed_reset_seed_round_trip_on_postgres() -> None:
             assert first == after_reset == after_seed_again
             assert len(first[0]) == 10
             assert len(first[1]) == 12
-            assert len(first[2]) == 90
+            assert 1800 <= len(first[2]) <= 4500
             assert len(first[3]) == 1
             policy_counts_after = (
                 await session.scalar(select(func.count()).select_from(PolicyDocument)),
@@ -68,6 +68,11 @@ async def _snapshot_from_db(session: AsyncSession, anchor: datetime) -> tuple:
                 row.reference_code,
                 row.merchant,
                 row.amount_minor,
+                row.direction,
+                row.category,
+                row.payment_method,
+                row.transaction_type,
+                row.merchant,
                 row.status,
                 row.debited,
                 int((anchor - row.created_at).total_seconds()),

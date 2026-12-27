@@ -58,3 +58,8 @@ Full spec: docs/implementation-plan.md. Read the relevant sections before starti
 - From `frontend/`, run `npm run lint`, `npm run typecheck`, `npm test` and `npm run build`.
 - Run `npm run test:e2e` for the Playwright suite with mocked API responses. Install Chromium if needed with `npx playwright install --only-shell chromium`.
 - Provide the user with manual checks for the live chat flows in section 17 of the plan.
+
+## Phase 0 demo bank commands
+- In `backend/`, run `uv run alembic upgrade head`. Existing seeded installations can select a demo again without a global reset. Use `uv run python -m app.scripts.seed` only to initialize or intentionally replace all demo bank data.
+- Point both database URLs at a disposable migrated and seeded test database for integration tests. The seed round-trip test truncates bank records. Run `uv run --env-file .env pytest tests/test_seed.py tests/test_reset.py tests/test_postgres_seed_round_trip.py tests/test_api.py tests/test_agent_read_tools.py tests/test_agent_safe_actions.py -q`.
+- Run the Spec 6 frontend checks. For a single visitor reset, use **Reset demo** in the account panel.
