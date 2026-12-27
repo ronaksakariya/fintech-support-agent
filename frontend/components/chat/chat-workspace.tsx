@@ -1,25 +1,20 @@
 "use client";
 
-import { ArrowLeftRight, Plus, UserRound } from "lucide-react";
+import { ArrowLeftRight, Plus, UserRound, X } from "lucide-react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { AccountPanel } from "@/components/account/account-panel";
+import { AppHeader } from "@/components/app-header";
+import { Welcome } from "@/components/chat/welcome";
 import { ChatComposer } from "@/components/chat/chat-composer";
 import { MessageScroller } from "@/components/chat/message-scroller";
 import { ThemeToggle } from "@/components/theme-toggle";
-import { Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { Sheet, SheetClose, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { chatReducer, initialChatState, type RetryKind } from "@/lib/chat-reducer";
 import { maskUserText } from "@/lib/chat-format";
 import { parseSSEStream, retryWaitMessage } from "@/lib/sse";
 import { meResponseSchema, type MeResponse } from "@/lib/schemas";
-
-const suggestions = [
-  "Show my recent transactions",
-  "Is my card active?",
-  "What is the card blocking policy?",
-  "Block my card",
-];
 
 function getErrorMessage(response: Response) {
   if (response.status === 403) return "This chat isn’t available to you.";
@@ -80,7 +75,6 @@ export function ChatWorkspace() {
   }, [chat.phase]);
 
   function refreshAccount() {
-    setAccountLoading(true);
     setAccountReloadKey((value) => value + 1);
   }
 
@@ -188,6 +182,7 @@ export function ChatWorkspace() {
     if (chat.phase === "streaming") stopReply();
     dispatch({ type: "clear" });
     setDraft("");
+    if (composer.current) composer.current.style.height = "auto";
   }
 
   async function resumeConfirmation(approved: boolean, retry = false) {
@@ -251,97 +246,79 @@ export function ChatWorkspace() {
   const busy = chat.phase !== "idle";
   const showWaiting = chat.phase === "streaming" && !chat.messages.at(-1)?.text && !chat.toolStatus;
   const empty = chat.messages.length === 0;
-  const firstName = account?.name.trim().split(/\s+/)[0];
+  const accountPanel = (
+    <AccountPanel account={account} loading={accountLoading} error={accountError} onRetry={retryAccount} />
+  );
 
   return (
-    <main className="flex h-dvh min-h-0 flex-col overflow-hidden">
-      <header className="flex h-14 shrink-0 items-center justify-between border-b border-border bg-card px-5 max-[540px]:px-3">
-        <div className="flex items-center gap-3 text-sm font-semibold max-[540px]:gap-2">
-          <span className="grid size-7 place-items-center rounded-md bg-primary text-[15px] text-primary-foreground" aria-hidden="true">D</span>
-          <span>DemoPay support</span>
-          <span className="rounded-full border border-border px-2 py-0.5 text-xs font-medium text-muted-foreground max-[540px]:hidden">Demo</span>
-        </div>
-        <div className="flex items-center gap-3 max-[540px]:gap-1">
-          <ThemeToggle />
-          <button className="inline-flex min-h-10 items-center gap-2 rounded-md border border-input px-3 text-sm font-medium text-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-50 max-[540px]:size-10 max-[540px]:justify-center max-[540px]:px-0 [&>svg]:max-[540px]:flex-none [&>span]:max-[540px]:sr-only" disabled={chat.phase === "resuming"} onClick={startNewChat} type="button">
-            <Plus aria-hidden="true" size={16} />
-            <span>New chat</span>
+    <main className="support-workspace flex h-dvh min-h-0 flex-col overflow-hidden bg-background text-foreground">
+      <AppHeader>
+        <div className="flex items-center gap-0.5 sm:gap-2">
+          <button className="chat-button border-border sm:border sm:px-3.5" aria-label="New chat" disabled={chat.phase === "resuming"} onClick={startNewChat} type="button">
+            <Plus aria-hidden="true" size={18} />
+            <span className="hidden sm:inline">New chat</span>
           </button>
-          <button className="inline-flex min-h-10 items-center gap-2 rounded-md px-3 text-sm font-medium text-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary max-[540px]:size-10 max-[540px]:justify-center max-[540px]:px-0 [&>svg]:max-[540px]:flex-none [&>span]:max-[540px]:sr-only" onClick={() => void fetch("/api/session", { method: "DELETE" }).then(() => router.push("/"))} type="button">
-            <ArrowLeftRight aria-hidden="true" size={16} />
-            <span>Switch customer</span>
+          <ThemeToggle compact />
+          <button className="chat-button sm:px-3" aria-label="Switch customer" title="Switch customer" onClick={() => void fetch("/api/session", { method: "DELETE" }).then(() => router.push("/"))} type="button">
+            <ArrowLeftRight aria-hidden="true" size={17} />
+            <span className="hidden sm:inline">Switch customer</span>
           </button>
           <Sheet>
             <SheetTrigger asChild>
-              <button className="inline-flex min-h-10 items-center gap-2 rounded-md px-3 text-sm font-medium text-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary lg:hidden max-[540px]:size-10 max-[540px]:justify-center max-[540px]:px-0 [&>svg]:max-[540px]:flex-none [&>span]:max-[540px]:sr-only" type="button">
-                <UserRound aria-hidden="true" size={17} />
-                <span>Account</span>
+              <button className="chat-button lg:hidden" type="button" aria-label="Account">
+                <UserRound aria-hidden="true" size={19} />
               </button>
             </SheetTrigger>
-            <SheetContent className="fixed inset-y-0 right-0 z-[71] w-[min(24rem,92vw)] border-l border-border bg-card text-foreground duration-200 data-[state=open]:animate-in data-[state=open]:slide-in-from-right-4" side="right">
+            <SheetContent className="fixed inset-y-0 right-0 z-[71] w-[min(24rem,94vw)] bg-card text-foreground shadow-xl motion-safe:duration-200 motion-safe:data-[state=open]:animate-in motion-safe:data-[state=open]:slide-in-from-right-4">
               <SheetTitle className="sr-only">Account details</SheetTitle>
               <SheetDescription className="sr-only">Cards and recent transactions</SheetDescription>
-              <AccountPanel account={account} loading={accountLoading} error={accountError} onRetry={retryAccount} />
+              <SheetClose className="chat-button absolute top-4 right-3 z-20 bg-card" aria-label="Close account">
+                <X aria-hidden="true" size={18} />
+              </SheetClose>
+              {accountPanel}
             </SheetContent>
           </Sheet>
         </div>
-      </header>
+      </AppHeader>
       <div className="flex min-h-0 flex-1">
-        <section className="flex min-h-0 min-w-0 flex-1 justify-center overflow-hidden" aria-label="Support chat">
-          <div className={`mx-auto grid min-h-0 w-full max-w-3xl flex-1 transition-[grid-template-rows] duration-200 motion-reduce:transition-none ${empty ? "grid-rows-[minmax(0,1fr)_auto_auto_auto_minmax(0,1fr)]" : "grid-rows-[minmax(0,1fr)_auto]"}`}>
-            {empty ? (
-              <div aria-hidden="true" className="min-h-0" key="empty-top-space" />
-            ) : (
-              <MessageScroller
-                confirmation={chat.confirmation}
-                key="messages"
-                messages={chat.messages}
-                onDecision={(approved) => void resumeConfirmation(approved)}
-                onRetry={(assistantId, retryKind) => retryFailedTurn(assistantId, retryKind)}
-                onNewChat={startNewChat}
-                toolStatus={chat.toolStatus}
-                waitingForFirstToken={showWaiting}
-              />
-            )}
-            {empty && (
-              <div className="px-4 text-center" key="empty-greeting">
-                <h1 className="text-xl font-semibold leading-7">
-                  How can I help with your account{firstName ? `, ${firstName}` : ""}?
-                </h1>
-              </div>
-            )}
-            <ChatComposer
-              busy={busy}
-              draft={draft}
-              key="composer"
-              onDraftChange={setDraft}
-              onResize={resizeComposer}
-              onSend={(message) => void sendMessage(message)}
-              onStop={stopReply}
-              resuming={chat.phase === "resuming"}
-              streaming={chat.phase === "streaming"}
-              textareaRef={composer}
+        <section className={`flex min-h-0 min-w-0 flex-1 flex-col ${empty ? "welcome-pane justify-center" : ""}`} aria-label="Support chat">
+          {empty ? (
+            <Welcome account={account} onSend={sendMessage} />
+          ) : (
+            <MessageScroller
+              confirmation={chat.confirmation}
+              confirmationCard={chat.confirmation?.action === "block_card"
+                ? account?.cards.find((card) => card.id === chat.confirmation?.args.card_id)
+                : undefined}
+              messages={chat.messages}
+              onDecision={resumeConfirmation}
+              onRetry={retryFailedTurn}
+              onNewChat={startNewChat}
+              toolStatus={chat.toolStatus}
+              waitingForFirstToken={showWaiting}
+              streaming={chat.phase === "streaming" || chat.phase === "resuming"}
             />
-            {empty && (
-              <div className="flex flex-wrap justify-center gap-2 px-4 py-3" key="empty-suggestions">
-                {suggestions.map((suggestion) => (
-                  <button className="rounded-full border border-border bg-card px-3 py-2 text-left text-[13px] font-medium text-foreground transition-colors duration-150 hover:border-primary hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary" key={suggestion} onClick={() => void sendMessage(suggestion)} type="button">
-                    {suggestion}
-                  </button>
-                ))}
-              </div>
-            )}
-            {empty && <div aria-hidden="true" className="min-h-0" key="empty-bottom-space" />}
-          </div>
+          )}
+          <ChatComposer
+            busy={busy}
+            draft={draft}
+            onDraftChange={setDraft}
+            onResize={resizeComposer}
+            onSend={sendMessage}
+            onStop={stopReply}
+            resuming={chat.phase === "resuming"}
+            streaming={chat.phase === "streaming"}
+            textareaRef={composer}
+          />
         </section>
-        <div className="hidden min-h-0 w-[340px] flex-none overflow-hidden border-l border-border bg-card lg:block">
-          <AccountPanel account={account} loading={accountLoading} error={accountError} onRetry={retryAccount} />
+        <div className="hidden min-h-0 w-[clamp(21rem,26vw,24rem)] flex-none border-l border-border bg-card lg:block">
+          {accountPanel}
         </div>
       </div>
       <Dialog.Root open={leaveDialogOpen} onOpenChange={setLeaveDialogOpen}>
         <Dialog.Portal>
-          <Dialog.Overlay className="fixed inset-0 z-[100] bg-[#0f1524]/[0.48]" />
-          <Dialog.Content className="fixed left-1/2 top-1/2 z-[101] w-[min(calc(100vw-2rem),26rem)] -translate-x-1/2 -translate-y-1/2 rounded-[10px] border border-border bg-card p-5 text-foreground">
+          <Dialog.Overlay className="fixed inset-0 z-[100] bg-black/45" />
+          <Dialog.Content className="fixed left-1/2 top-1/2 z-[101] w-[min(calc(100vw-2rem),26rem)] -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-border bg-card p-6 text-foreground">
             <Dialog.Title className="text-base font-semibold">Leave this request unconfirmed?</Dialog.Title>
             <Dialog.Description className="mb-5 mt-2 text-sm text-muted-foreground">
               The requested action won’t be approved. You can start a new chat now.

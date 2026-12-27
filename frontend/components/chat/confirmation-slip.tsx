@@ -1,6 +1,7 @@
 "use client";
 
-import { AlertCircle, Check, X } from "lucide-react";
+import { AlertCircle, Check, LoaderCircle, ShieldCheck, X } from "lucide-react";
+import type { MeResponse } from "@/lib/schemas";
 import type { ConfirmationSlip, SlipStatus } from "@/lib/chat-reducer";
 
 function actionLabel(action: ConfirmationSlip["action"]) {
@@ -19,17 +20,18 @@ function statusCopy(status: SlipStatus) {
 
 export function ConfirmationSlip({
   confirmation,
+  card,
   onDecision,
 }: {
   confirmation: ConfirmationSlip;
+  card?: MeResponse["cards"][number];
   onDecision: (approved: boolean) => void;
 }) {
-  const waiting = confirmation.status === "waiting";
-  if (!waiting) {
-    const Icon = confirmation.status === "cancelled" ? X : confirmation.status === "failed" ? AlertCircle : Check;
+  if (confirmation.status !== "waiting") {
+    const Icon = { cancelled: X, failed: AlertCircle, approved: Check, sending: LoaderCircle }[confirmation.status];
     return (
-      <div className={`flex w-fit items-center gap-2 rounded-md border border-border px-2.5 py-1.5 text-xs text-muted-foreground ${confirmation.status === "failed" ? "border-danger text-danger" : ""}`} role="status">
-        <Icon aria-hidden="true" size={15} />
+      <div className={`chat-enter flex w-fit flex-wrap items-center gap-2 rounded-xl border border-border bg-card px-3 py-2 text-sm text-muted-foreground ${confirmation.status === "failed" ? "border-danger text-danger" : ""}`} role="status">
+        <Icon className={confirmation.status === "sending" ? "motion-safe:animate-spin" : ""} aria-hidden="true" size={16} />
         <span>{statusCopy(confirmation.status)}</span>
         {confirmation.status === "approved" && <span className="border-l border-border pl-2">{actionLabel(confirmation.action)}</span>}
       </div>
@@ -37,13 +39,27 @@ export function ConfirmationSlip({
   }
 
   return (
-    <section className="w-full max-w-[30rem] rounded-[10px] border border-border border-t-[3px] border-t-warning bg-card p-4 text-foreground shadow-[0_4px_16px_rgb(20_33_61_/_0.08)] dark:shadow-none" aria-label="Action confirmation">
-      <p className="m-0 text-xs font-semibold text-warning">Needs your confirmation</p>
-      <p className="mb-4 mt-2 text-[15px] font-medium leading-6">{confirmation.confirmation}</p>
-      <div className="flex justify-end gap-2">
-        <button className="inline-flex min-h-10 items-center justify-center rounded-md border border-input px-3 text-sm font-medium text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary" onClick={() => onDecision(false)} type="button">Cancel</button>
+    <section className="chat-enter w-full max-w-[30rem] rounded-2xl border border-border bg-card p-5 text-foreground shadow-[var(--shadow)]" aria-label="Action confirmation">
+      <div className="flex items-center gap-2.5 text-sm font-semibold">
+        <span className="grid size-9 place-items-center rounded-xl bg-accent text-primary">
+          <ShieldCheck size={19} aria-hidden="true" />
+        </span>
+        Needs your confirmation
+      </div>
+      <p className="my-5 text-base leading-6 [overflow-wrap:anywhere]">{confirmation.confirmation}</p>
+      {card && (
+        <div className="mb-5 flex items-center gap-3 rounded-xl bg-muted p-3">
+          <span className="grid h-7 w-11 place-items-center rounded-md bg-(image:--card-gradient)" aria-hidden="true">
+            <span className="h-2.5 w-3 justify-self-start rounded-xs bg-amber-100/90 ml-1.5" />
+          </span>
+          <span className="text-sm font-medium">{card.network}</span>
+          <span className="font-mono text-sm">•••• {card.last4}</span>
+        </div>
+      )}
+      <div className="flex flex-wrap justify-end gap-2">
+        <button className="inline-flex min-h-11 items-center justify-center rounded-xl border border-input px-4 text-sm font-medium text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary" onClick={() => onDecision(false)} type="button">Cancel</button>
         <button
-          className={`inline-flex min-h-10 items-center justify-center rounded-md border px-3 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${confirmation.action === "block_card" ? "border-destructive bg-destructive text-destructive-foreground" : "border-primary bg-primary text-primary-foreground"}`}
+          className={`inline-flex min-h-11 items-center justify-center rounded-xl border px-4 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${confirmation.action === "block_card" ? "border-destructive bg-destructive text-destructive-foreground" : "border-primary bg-primary text-primary-foreground"}`}
           onClick={() => onDecision(true)}
           type="button"
         >

@@ -6,49 +6,51 @@
 
 :root {
   color-scheme: light;
-  --background: #f5f7fa;
-  --card: #ffffff;
-  --popover: #ffffff;
-  --foreground: #14213d;
-  --muted: #eef1f6;
-  --muted-foreground: #53607a;
-  --border: #dce1eb;
-  --input: #7f8a9e;
-  --primary: #2743b5;
-  --primary-hover: #1f3696;
-  --primary-foreground: #ffffff;
-  --accent: #e9edfb;
+  --background: #f8f9fc;
+  --card: #fff;
+  --popover: var(--card);
+  --foreground: #1b1b29;
+  --muted: #f1f2f7;
+  --muted-foreground: #666779;
+  --border: #dfe2e9;
+  --input: #cddad9;
+  --primary: #0f766e;
+  --primary-foreground: white;
+  --accent: #d5f5ec;
+  --card-gradient: linear-gradient(124deg, #073531, #0f766e);
   --destructive: #b3261e;
   --destructive-foreground: #ffffff;
-  --success: #17663a;
+  --success: #107451;
   --success-background: #e5f4eb;
-  --warning: #7a4a00;
   --warning-background: #fff2d2;
-  --danger: #9e1f18;
   --danger-background: #fce9e7;
+  --warning: #915800;
+  --danger: #b53446;
+  --scroll-thumb: #c5c7d4;
+  --shadow: 0 2px 4px #07353105, 0 10px 32px #07353108;
 }
 .dark {
   color-scheme: dark;
-  --background: #0f1524;
-  --card: #172033;
-  --popover: #172033;
-  --foreground: #e8ecf5;
-  --muted: #202b42;
-  --muted-foreground: #a3aec6;
-  --border: #2a3550;
-  --input: #6b7aa1;
-  --primary: #8ea2ff;
-  --primary-hover: #a8b8ff;
-  --primary-foreground: #0f1524;
-  --accent: #253259;
+  --background: #101114;
+  --card: #191a20;
+  --foreground: #f4f4f6;
+  --muted: #24252e;
+  --muted-foreground: #aaaab9;
+  --border: #30313c;
+  --input: #3a4747;
+  --primary: #65dfca;
+  --primary-foreground: #133b36;
+  --accent: #133b36;
   --destructive: #f2867e;
-  --destructive-foreground: #0f1524;
-  --success: #7fd8a0;
+  --destructive-foreground: #101114;
+  --success: #71dcb1;
   --success-background: #12301f;
-  --warning: #f2c26b;
   --warning-background: #33260a;
-  --danger: #ff9d96;
   --danger-background: #3a1715;
+  --danger: #ff909a;
+  --warning: #f5c36b;
+  --scroll-thumb: #41424d;
+  --shadow: 0 6px 24px #0002;
 }
 
 @theme inline {
@@ -71,6 +73,57 @@
   --color-warning-background: var(--warning-background);
   --color-danger: var(--danger);
   --color-danger-background: var(--danger-background);
-  --font-sans: var(--font-ibm-plex-sans);
-  --font-mono: var(--font-ibm-plex-mono);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+@layer components {
+  .chat-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    min-width: 2.5rem;
+    min-height: 2.5rem;
+    font-size: 0.875rem;
+    font-weight: 500;
+    border-radius: 0.8rem;
+    transition: background-color 150ms, color 150ms;
+  }
+  .chat-button:hover { background-color: var(--muted); }
+  .chat-button:disabled { opacity: 0.5; }
+}
+
+:is(button:enabled, summary) { cursor: pointer; }
+
+:is(button, summary):focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+/* Two offset loops form the DemoPay monogram. */
+.pay-mark {
+  position: relative;
+  display: block;
+  flex: none;
+  transform: skew(-9deg);
+}
+.pay-mark::before, .pay-mark::after {
+  content: "";
+  position: absolute;
+  inset: 6% 10% 24% 13%;
+  border-radius: 12% 60% 60% 12% / 12% 50% 50% 12%;
+  background: linear-gradient(120deg, #91f1dc, #27b9a8 50%, #0f766e);
+}
+.pay-mark::after {
+  inset: 31% 20% 5% 6%;
+  background: linear-gradient(115deg, #36ceb7, #08736a 75%);
+  mask: radial-gradient(ellipse 38% 49% at 46% 50%, transparent 52%, black 56%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    transition: none;
+    animation: none;
+  }
 }

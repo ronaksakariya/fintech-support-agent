@@ -108,3 +108,60 @@ test("works at 375 px with keyboard input and both themes", async ({ page }) => 
   const dimensions = await page.evaluate(() => ({ scrollWidth: document.documentElement.scrollWidth, innerWidth: window.innerWidth }));
   expect(dimensions.scrollWidth).toBeLessThanOrEqual(dimensions.innerWidth);
 });
+
+test("keeps long replies in the chat pane and expands tables without a vertical scrollbar", async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 780 });
+  await signIn(page);
+  const transactionId = "1f1955ed-1f5e-4d35-9baf-df52a71b33ac";
+  const rows = Array.from({ length: 10 }, (_, i) =>
+    `| **${transactionId}** | Store ${i} | ₹1,299.00 | Success | 20 Dec 2026 |`
+  );
+  const text = [
+    "| Transaction ID | Merchant | Amount | Status | Date |",
+    "| --- | --- | --- | --- | --- |",
+    ...rows,
+  ].join("\n");
+  await page.route("**/api/chat/stream", (route) => fulfillSse(route, [
+    ["token", { text }], ["done", { thread_id: threadId }],
+  ]));
+  const composer = page.getByRole("textbox", { name: "Message support" });
+  for (let i = 0; i < 3; i++) {
+    await composer.fill("Show my transactions");
+    await composer.press("Enter");
+    await expect(page.getByRole("table")).toHaveCount(i + 1);
+  }
+
+  const pane = page.getByRole("region", { name: "Support chat" });
+  const log = page.getByRole("log");
+  const table = log.getByRole("region", { name: "Table in reply" }).last();
+  await expect(table.getByText("Completed", { exact: true })).toHaveCount(10);
+  await expect(table.getByRole("button", { name: `Copy Transaction ID ${transactionId}` })).toHaveCount(10);
+  await expect(table.getByText("Store 9")).toBeInViewport();
+  expect(await table.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
+  expect(await log.evaluate((el) => el.clientWidth)).toBeGreaterThan(1000);
+  expect(await log.boundingBox().then((rect) => rect?.width)).toBe(await pane.boundingBox().then((rect) => rect?.width));
+
+  await log.evaluate((el) => { el.scrollTop = 0; });
+  const jump = page.getByRole("button", { name: "Jump to latest" });
+  await expect(jump).toBeVisible();
+  await expect(composer).toBeInViewport();
+  await jump.click();
+  await expect(jump).toBeHidden();
+  await expect(table.getByText("Store 9")).toBeInViewport();
+
+  await page.setViewportSize({ width: 375, height: 740 });
+  await expect(composer).toBeInViewport();
+  await expect.poll(() => table.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+  expect(await table.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
+  expect(await log.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+});
+
+test("reveals the transaction reference on demand and offers help for a failed debit", async ({ page }) => {
+  const account = accountFixture();
+  account.recent_transactions[0].status = "failed";
+  await signIn(page, account);
+  await expect(page.getByRole("button", { name: /Why was I debited/ })).toBeVisible();
+  await expect(page.getByText("TXN-DEMO-01")).toBeHidden();
+  await page.getByText("Metro Foods", { exact: true }).click();
+  await expect(page.getByText("TXN-DEMO-01")).toBeVisible();
+});

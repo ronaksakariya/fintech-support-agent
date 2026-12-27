@@ -3,6 +3,44 @@ import { accountFixture, demoUser, fulfillSse, installPickerMocks, signIn } from
 
 const threadId = `${demoUser.id}:9d63cb1d-225f-4f9b-9757-cf00937926c1`;
 
+test("keeps the picker and chat on the same palette across both themes", async ({ page }) => {
+  const failed = { id: "6f8caaef-41d3-5c1a-b0b5-d4cf436e2315", name: "Demo Customer 01" };
+  const pending = { id: "636ba382-4abb-59a6-a78e-67bdcfef0242", name: "Demo Customer 02" };
+  await installPickerMocks(page);
+  await page.route("**/api/demo-users", (route) => route.fulfill({ json: [pending, failed] }));
+  await page.route("**/api/me", (route) => route.fulfill({ json: { ...accountFixture(), ...failed } }));
+  await page.goto("/");
+
+  const customer = page.getByRole("button", { name: /Failed payment Demo Customer 01/ });
+  const options = page.getByRole("group", { name: "Demo customers" });
+  const rowCount = () => options.evaluate((grid) =>
+    new Set(Array.from(grid.querySelectorAll("button"), (button) => button.offsetTop)).size
+  );
+  const toggle = page.getByRole("button", { name: "Choose theme" });
+  await toggle.click();
+  await page.getByRole("menuitem", { name: "Dark" }).click();
+  await expect(page.locator("body")).toHaveCSS("background-color", "rgb(16, 17, 20)");
+  await expect(customer).toHaveCSS("background-color", "rgb(25, 26, 32)");
+  await customer.hover();
+  await expect(customer).toHaveCSS("background-color", "rgb(19, 59, 54)");
+  await expect(customer).toHaveCSS("border-top-color", "rgb(101, 223, 202)");
+  expect(await rowCount()).toBe(1);
+
+  await page.setViewportSize({ width: 375, height: 780 });
+  await expect.poll(rowCount).toBe(2);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+  await customer.click();
+  await page.waitForURL("**/chat");
+  const send = page.getByRole("button", { name: "Send message" });
+  await expect(send).toHaveCSS("background-color", "rgb(101, 223, 202)");
+  await toggle.click();
+  await page.getByRole("menuitem", { name: "Light" }).click();
+  await expect(send).toHaveCSS("background-color", "rgb(15, 118, 110)");
+  await page.getByRole("button", { name: "Switch customer" }).click();
+  await customer.hover();
+  await expect(customer).toHaveCSS("background-color", "rgb(213, 245, 236)");
+});
+
 test("shows customer-load error, retries, and shows empty account data", async ({ page }) => {
   let userFetches = 0;
   await installPickerMocks(page);

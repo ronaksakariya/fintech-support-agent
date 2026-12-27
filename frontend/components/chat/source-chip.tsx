@@ -7,17 +7,17 @@ export function SourceChip({ source }: { source: ChatSource }) {
     <Popover>
       <PopoverTrigger asChild>
         <button
-          className="inline-flex min-h-8 max-w-full items-center gap-1.5 rounded-full border border-border bg-accent px-2.5 text-xs leading-4 text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary [&>span]:overflow-hidden [&>span]:text-ellipsis [&>span]:whitespace-nowrap"
+          className="inline-flex min-h-9 max-w-full items-center gap-1.5 rounded-xl border border-border bg-card px-3 text-xs leading-4 text-primary hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary [&>span]:overflow-hidden [&>span]:text-ellipsis [&>span]:whitespace-nowrap"
           type="button"
           aria-label={`Citation: ${source.document_title}, ${source.section_title}`}
         >
-          <FileText aria-hidden="true" size={14} />
+          <FileText className="shrink-0" aria-hidden="true" size={14} />
           <span>{source.document_title}</span>
           <span aria-hidden="true">·</span>
           <span>{source.section_title}</span>
         </button>
       </PopoverTrigger>
-      <PopoverContent align="start" className="">
+      <PopoverContent align="start" className="rounded-2xl shadow-lg [overflow-wrap:anywhere]">
         <p className="mb-1.5 text-xs font-medium text-muted-foreground">Policy source</p>
         <p className="my-1 text-sm font-semibold">{source.document_title}</p>
         <p className="my-1 text-sm">{source.section_title}</p>

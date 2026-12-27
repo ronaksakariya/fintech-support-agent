@@ -52,3 +52,9 @@ Full spec: docs/implementation-plan.md. Read the relevant sections before starti
 - Set `JWT_SECRET` in `backend/.env` to a random value of at least 32 bytes; `JWT_EXPIRE_MINUTES` defaults to 60.
 - Run the local API from `backend/`: `uv run --env-file .env uvicorn app.main:app --reload`.
 - Run API authentication, thread ownership, rate limit, masking and SSE tests from `backend/`: `uv run --env-file .env pytest tests/test_api.py -q`.
+
+## Spec 6 commands
+- With the local API running, start the UI from `frontend/` with `npm run dev` and open `http://localhost:3000`.
+- From `frontend/`, run `npm run lint`, `npm run typecheck`, `npm test` and `npm run build`.
+- Run `npm run test:e2e` for the Playwright suite with mocked API responses. Install Chromium if needed with `npx playwright install --only-shell chromium`.
+- Provide the user with manual checks for the live chat flows in section 17 of the plan.

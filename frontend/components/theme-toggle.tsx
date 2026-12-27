@@ -15,29 +15,30 @@ const choices = [
   { value: "system", label: "System", Icon: Monitor },
 ] as const;
 
-export function ThemeToggle() {
+export function ThemeToggle({ compact = false }: { compact?: boolean }) {
   const { setTheme, theme } = useTheme();
 
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <button className="inline-flex min-h-10 items-center gap-2 rounded-md border border-input bg-card px-3 text-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary max-[540px]:size-10 max-[540px]:justify-center max-[540px]:px-0 [&>span]:max-[540px]:hidden" type="button" aria-label="Choose theme">
-          <Sun aria-hidden="true" size={16} />
-          <span>Theme</span>
+        <button className={compact ? "chat-button" : "chat-button border border-border px-3"} type="button" aria-label="Choose theme">
+          <Sun className="dark:hidden" aria-hidden="true" size={18} />
+          <Moon className="hidden dark:block" aria-hidden="true" size={18} />
+          {!compact && <span>Theme</span>}
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" sideOffset={6}>
-          {choices.map(({ value, label, Icon }) => (
-            <DropdownMenuItem
-              className="flex min-h-10 w-full items-center gap-2 rounded px-2 text-left text-foreground hover:bg-muted data-[highlighted]:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-              key={value}
-              onSelect={() => setTheme(value)}
-            >
-              <Icon aria-hidden="true" size={16} />
-              <span>{label}</span>
-              {theme === value ? <Check aria-hidden="true" size={16} /> : null}
-            </DropdownMenuItem>
-          ))}
+      <DropdownMenuContent align="end" sideOffset={6} className="z-50 min-w-40 rounded-2xl border border-border bg-popover p-1.5 text-sm text-foreground shadow-[var(--shadow)]">
+        {choices.map(({ value, label, Icon }) => (
+          <DropdownMenuItem
+            className="flex min-h-10 w-full cursor-pointer items-center gap-2 rounded-xl px-3 outline-none data-[highlighted]:bg-accent data-[highlighted]:text-primary"
+            key={value}
+            onSelect={() => setTheme(value)}
+          >
+            <Icon aria-hidden="true" size={16} />
+            <span>{label}</span>
+            {theme === value && <Check aria-hidden="true" className="ml-auto text-primary" size={16} />}
+          </DropdownMenuItem>
+        ))}
       </DropdownMenuContent>
     </DropdownMenu>
   );

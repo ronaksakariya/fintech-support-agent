@@ -1,19 +1,12 @@
 "use client";
 
-import { ChevronRight, LoaderCircle, RefreshCw, UsersRound } from "lucide-react";
+import { RefreshCw, ShieldCheck } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
+import { AppHeader } from "@/components/app-header";
+import { CustomerOption } from "@/components/account/customer-option";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { demoUsersSchema, sessionResultSchema, type DemoUser } from "@/lib/schemas";
-
-function initials(name: string): string {
-  return name
-    .trim()
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((part) => part[0]?.toLocaleUpperCase() ?? "")
-    .join("");
-}
 
 export default function Home() {
   const router = useRouter();
@@ -82,74 +75,57 @@ export default function Home() {
   }
 
   return (
-    <main className="relative flex min-h-svh items-center justify-center px-5 py-8">
-      <div className="absolute left-1/2 top-6 flex w-[min(calc(100%-2.5rem),27.5rem)] -translate-x-1/2 items-center justify-between">
-        <span className="text-sm font-semibold tracking-[0.01em]">DemoPay support</span>
+    <main className="flex min-h-dvh flex-col">
+      <AppHeader>
         <ThemeToggle />
-      </div>
-      <section className="w-full max-w-[27.5rem]" aria-labelledby="picker-heading">
-        <div className="flex items-center gap-2 text-[13px] font-medium text-muted-foreground">
-          <UsersRound aria-hidden="true" size={18} />
-          <span>Customer support demo</span>
-        </div>
-        <h1 className="mt-4 text-[30px] font-semibold leading-9 tracking-[-0.025em]" id="picker-heading">Choose a demo customer</h1>
-        <p className="mb-7 mt-2 text-sm text-muted-foreground">
-          Fictional accounts. No real bank or money is involved.
+      </AppHeader>
+      <section className="mx-auto my-auto w-full max-w-3xl px-4 py-9 sm:px-6 sm:py-12" aria-labelledby="picker-heading">
+        <h1 className="text-center text-3xl leading-tight font-semibold tracking-[-0.045em] text-balance sm:text-4xl" id="picker-heading">
+          Choose a demo customer
+        </h1>
+        <p className="mt-2.5 mb-7 text-center text-sm text-balance text-muted-foreground sm:mb-9 sm:text-base">
+          Explore a support scenario with a fictional account.
         </p>
         {sessionExpired && (
-          <p className="-mt-3 mb-4 border-l-2 border-warning bg-warning-background px-2.5 py-1.5 text-[13px] text-warning" role="status">
+          <p className="mb-5 rounded-xl bg-warning-background px-4 py-3 text-center text-sm text-warning" role="status">
             Your demo session ended. Choose a customer again.
           </p>
         )}
 
         {loading ? (
-          <div className="grid gap-2" role="status" aria-live="polite">
-            <span className="h-16 animate-pulse rounded-[10px] border border-border bg-muted" />
-            <span className="h-16 animate-pulse rounded-[10px] border border-border bg-muted" />
-            <span className="h-16 animate-pulse rounded-[10px] border border-border bg-muted" />
+          <div className="grid gap-3 sm:grid-cols-2" role="status">
             <span className="sr-only">Loading demo customers</span>
+            {Array.from({ length: 10 }, (_, index) => (
+              <div key={index} className="flex h-20 items-center gap-3.5 rounded-2xl border border-border bg-card px-4 motion-safe:animate-pulse">
+                <span className="size-11 rounded-full bg-muted" />
+                <span className="grid flex-1 gap-2">
+                  <span className="h-3.5 w-3/5 rounded bg-muted" />
+                  <span className="h-3 w-2/5 rounded bg-muted" />
+                </span>
+              </div>
+            ))}
           </div>
-        ) : error ? (
-          <div className="rounded-[10px] border border-danger bg-card p-4 text-danger" role="alert">
-            <p className="mb-3 text-sm">{error}</p>
-            <button className="inline-flex min-h-10 items-center gap-2 rounded-md border border-input px-3 text-sm font-medium text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary" onClick={retryLoad} type="button">
-              <RefreshCw aria-hidden="true" size={16} />
-              Try again
-            </button>
-          </div>
-        ) : users.length === 0 ? (
-          <div className="rounded-[10px] border border-border bg-card p-4" role="status">
-            <p className="mb-3 text-sm text-muted-foreground">No demo customers are available yet.</p>
-            <button className="inline-flex min-h-10 items-center gap-2 rounded-md border border-input px-3 text-sm font-medium text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary" onClick={retryLoad} type="button">
+        ) : error || users.length === 0 ? (
+          <div className="mx-auto max-w-md rounded-2xl border border-border bg-card p-6 text-center text-sm shadow-[var(--shadow)]" role={error ? "alert" : "status"}>
+            <p className={error ? "text-danger" : "text-muted-foreground"}>
+              {error ?? "No demo customers are available yet."}
+            </p>
+            <button className="chat-button mt-4 border border-input px-4" onClick={retryLoad} type="button">
               <RefreshCw aria-hidden="true" size={16} />
               Try again
             </button>
           </div>
         ) : (
-          <div className="grid gap-2" aria-label="Demo customers">
-            {users.map((user) => {
-              const isPending = pendingUserId === user.id;
-              return (
-                <button
-                  className="flex min-h-16 w-full items-center gap-3 rounded-[10px] border border-border bg-card px-3 text-left text-foreground transition-colors duration-150 hover:border-primary hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-wait disabled:opacity-[0.62]"
-                  disabled={pendingUserId !== null}
-                  key={user.id}
-                  onClick={() => void chooseCustomer(user)}
-                  type="button"
-                >
-                  <span className="grid size-10 flex-none place-items-center rounded-full border border-border bg-muted text-[13px] font-semibold" aria-hidden="true">{initials(user.name)}</span>
-                  <span className="flex-1 text-sm font-medium">{user.name}</span>
-                  {isPending ? (
-                    <LoaderCircle className="animate-spin text-primary" aria-label="Signing in" size={18} />
-                  ) : (
-                    <ChevronRight aria-hidden="true" className="text-muted-foreground" size={18} />
-                  )}
-                </button>
-              );
-            })}
+          <div className="grid gap-3 sm:grid-cols-2" role="group" aria-label="Demo customers">
+            {users.map((user) => (
+              <CustomerOption key={user.id} user={user} pendingUserId={pendingUserId} onSelect={chooseCustomer} />
+            ))}
           </div>
         )}
-        <p className="mt-6 text-center text-xs text-muted-foreground">Never share an OTP, PIN, or CVV in this demo.</p>
+        <p className="mt-7 flex items-center justify-center gap-1.5 text-center text-xs text-muted-foreground">
+          <ShieldCheck aria-hidden="true" size={15} />
+          Never share an OTP, PIN, or CVV in this demo.
+        </p>
       </section>
     </main>
   );
