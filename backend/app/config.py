@@ -9,7 +9,8 @@ class Settings(BaseSettings):
     retrieval_top_k: int = Field(default=4, gt=0)
     retrieval_min_similarity: float = Field(default=0.50, ge=0.0, le=1.0)
     groq_api_key: SecretStr | None = None
-    llm_model: str = "openai/gpt-oss-20b"
+    planner_token_budget: int = Field(default=4096, ge=3584, le=131072)
+    llm_model: str = "openai/gpt-oss-120b"
     jwt_secret: SecretStr | None = None
     jwt_expire_minutes: int = Field(default=60, gt=0, le=1440)
     frontend_origin: str = "http://localhost:3000"

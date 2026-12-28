@@ -63,3 +63,15 @@ Full spec: docs/implementation-plan.md. Read the relevant sections before starti
 - In `backend/`, run `uv run alembic upgrade head`. Existing seeded installations can select a demo again without a global reset. Use `uv run python -m app.scripts.seed` only to initialize or intentionally replace all demo bank data.
 - Point both database URLs at a disposable migrated and seeded test database for integration tests. The seed round-trip test truncates bank records. Run `uv run --env-file .env pytest tests/test_seed.py tests/test_reset.py tests/test_postgres_seed_round_trip.py tests/test_api.py tests/test_agent_read_tools.py tests/test_agent_safe_actions.py -q`.
 - Run the Spec 6 frontend checks. For a single visitor reset, use **Reset demo** in the account panel.
+
+## Phase 1 financial reporting commands
+- The API and CLI default to `openai/gpt-oss-120b`. Restart the backend after changing `LLM_MODEL`.
+- From `backend/`, run `uv run --env-file .env pytest tests/test_financials.py tests/test_phase_one.py tests/test_provider.py tests/test_api.py -q`. Use a seeded, disposable PostgreSQL database for both `DATABASE_URL` and `TEST_DATABASE_URL` so the API and checkpointer use the same database. The complete suite includes a reset test.
+- Run offline checks with `uv run --env-file .env pytest -m "not model_download and not live_groq"`. After policy ingestion run `uv run --env-file .env pytest -m model_download`. The planner tests use a mocked Groq transport.
+- For live manual checks, see `docs/phase-1-manual-tests.md`.
+- From `backend/`, run the focused complaint history, pagination and citation checks with `uv run --env-file .env pytest tests/test_phase_one.py tests/test_api.py tests/test_agent_read_tools.py tests/test_policy_retrieval.py -q` after seeding the disposable database and ingesting policies.
+
+### Phase 1 conversation checks
+- Read [the behaviour contract](docs/phase-1-behaviour.md). Run `uv run --env-file .env pytest tests/test_memory.py tests/test_conversations.py tests/test_provider.py tests/test_api.py -m "not model_download" -q` from `backend/` with both database URLs set to the same disposable, seeded database.
+- Apply the optional ticket payment column from `backend/` with `uv run alembic upgrade head`. Existing tickets remain unlinked. Run `uv run --env-file .env pytest tests/test_tool_coverage.py -q` against the disposable database for ticket history, reference handling, card and complaint filters, and independent pagination.
+- After policy ingestion, the optional `DEMOPAY_GROQ_TEST=1 uv run --env-file .env pytest -m live_groq -q -s` uses the configured Groq key and quota. The ticket history replay allows up to 8 requests, memory up to 7 and support up to 11. Add `-k ticket_history` to run only the ticket replay. Keep it disabled in ordinary test runs.

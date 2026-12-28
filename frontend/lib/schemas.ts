@@ -81,7 +81,7 @@ export const chatEventSchema = z.discriminatedUnion("event", [
   z.object({ event: z.literal("tool_status"), data: z.object({ status: z.string() }) }),
   z.object({ event: z.literal("confirmation_required"), data: confirmationSchema }),
   z.object({ event: z.literal("done"), data: z.object({ thread_id: z.string().min(1).max(128) }) }),
-  z.object({ event: z.literal("error"), data: z.object({ message: z.string() }) }),
+  z.object({ event: z.literal("error"), data: z.object({ message: z.string(), code: z.string().optional() }) }),
 ]);
 
 export type ChatEvent = z.infer<typeof chatEventSchema>;

@@ -1,32 +1,20 @@
 import json
-import re
 from collections.abc import AsyncIterator, Mapping
 from functools import lru_cache
 from typing import Any
 from uuid import UUID
 
-from langchain_core.messages import AIMessage, AIMessageChunk, ToolMessage
+from langchain_core.messages import AIMessage, ToolMessage
 from langchain_groq import ChatGroq
 from langfuse import Langfuse
 from langfuse.langchain import CallbackHandler
 from langgraph.types import Command
 from sqlalchemy.engine import make_url
 
+from app.agent.privacy import mask_sensitive_text, mask_trace
+from app.agent.provider import ModelUnavailable, model_client
 from app.agent.graph import build_graph, graph_run_config
 from app.config import settings
-
-_CARD_NUMBER = re.compile(r"(?<!\d)(?:\d[ -]?){13,19}(?!\d)")
-_OTP = re.compile(r"\b(?:otp|one[- ]time password)\s*(?:(?:is|:|=)\s*)?\d{4,8}\b", re.IGNORECASE)
-
-
-def mask_sensitive_text(message: str) -> str:
-    masked = _OTP.sub("OTP [REDACTED]", message)
-
-    def replace_card(match: re.Match[str]) -> str:
-        digits = re.sub(r"\D", "", match.group(0))
-        return "[CARD NUMBER REDACTED]" if 13 <= len(digits) <= 19 else match.group(0)
-
-    return _CARD_NUMBER.sub(replace_card, masked)
 
 
 def _text_content(content: Any) -> str:
@@ -65,14 +53,7 @@ def _source_results(tool_message: ToolMessage) -> list[dict[str, Any]]:
 
 @lru_cache(maxsize=1)
 def _model() -> ChatGroq:
-    api_key = settings.groq_api_key
-    if api_key is None or not api_key.get_secret_value().strip():
-        raise RuntimeError("The Groq API key is not configured.")
-    return ChatGroq(
-        model=settings.llm_model,
-        temperature=0,
-        api_key=api_key.get_secret_value(),
-    )
+    return model_client()
 
 
 def _callbacks() -> tuple[list[CallbackHandler], Langfuse | None]:
@@ -84,6 +65,7 @@ def _callbacks() -> tuple[list[CallbackHandler], Langfuse | None]:
         public_key=public_key,
         secret_key=secret_key.get_secret_value(),
         host=settings.langfuse_host,
+        mask=mask_trace,
     )
     return [CallbackHandler(public_key=public_key)], client
 
@@ -104,15 +86,24 @@ def _update_events(update: Any) -> list[tuple[str, Any]]:
             if value is not None:
                 events.append(("confirmation_required", value))
 
-    for node_update in update.values():
+    for node, node_update in update.items():
         if not isinstance(node_update, Mapping):
             continue
         for message in node_update.get("messages", []):
             if isinstance(message, AIMessage):
+                if node in ("agent", "verify", "confirm") and not message.tool_calls and message.content:
+                    events.append(("token", {"text": _text_content(message.content)}))
                 for call in message.tool_calls:
                     names = {
                         "search_policies": "Searching company policies",
+                        "get_account_balance": "Checking your balance",
+                        "get_financial_summary": "Calculating your cash flow",
+                        "analyze_spending": "Calculating your spending",
+                        "compare_periods": "Comparing the two periods",
                         "list_transactions": "Checking your transactions",
+                        "list_tickets": "Checking your support tickets",
+                        "list_complaints": "Checking your complaints",
+                        "get_case_status": "Checking your support request",
                         "get_transaction": "Looking up the transaction",
                         "list_cards": "Checking your cards",
                         "block_card": "Preparing to block your card",
@@ -124,7 +115,8 @@ def _update_events(update: Any) -> list[tuple[str, Any]]:
             elif isinstance(message, ToolMessage):
                 sources = _source_results(message)
                 if sources:
-                    events.append(("sources", {"items": sources}))
+                    # Only the highest-ranked excerpt is quoted in the reply.
+                    events.append(("sources", {"items": sources[:1]}))
         nested_interrupts = node_update.get("__interrupt__", [])
         if isinstance(nested_interrupts, (list, tuple)):
             for item in nested_interrupts:
@@ -147,17 +139,24 @@ async def stream_agent_events(
         )
         async with AsyncPostgresSaver.from_conn_string(connection_string) as checkpointer:
             await checkpointer.setup()
-            graph = build_graph(checkpointer, model=_model())
+            # The web client shows the document and section in the sources chip.
+            graph = build_graph(checkpointer, model=_model(), inline_citations=False)
             config = graph_run_config(
                 user_id=str(user_id), thread_id=thread_id, callbacks=callbacks
             )
+            checkpoint = await graph.aget_state(config)
+            if message is not None and checkpoint.interrupts:
+                yield "error", {"message": "Please use the confirmation buttons to finish the pending action."}
+                return
+            if message is None and not checkpoint.interrupts:
+                yield "error", {"message": "There’s no pending action. Check your account before trying again."}
+                return
             graph_input: Any
             if message is not None:
                 from langchain_core.messages import HumanMessage
 
                 graph_input = {
                     "messages": [HumanMessage(content=mask_sensitive_text(message))],
-                    "write_actions_this_turn": 0,
                 }
             else:
                 graph_input = Command(resume={"approved": bool(approved)})
@@ -165,21 +164,16 @@ async def stream_agent_events(
             async for mode, chunk in graph.astream(
                 graph_input,
                 config=config,
-                stream_mode=["messages", "updates"],
+                stream_mode=["custom", "updates"],
             ):
-                if mode == "messages":
-                    message_chunk, metadata = chunk
-                    if (
-                        metadata.get("langgraph_node") == "agent"
-                        and isinstance(message_chunk, (AIMessage, AIMessageChunk))
-                    ):
-                        text = _text_content(message_chunk.content)
-                        if text:
-                            yield "token", {"text": text}
+                if mode == "custom" and isinstance(chunk, dict) and "status" in chunk:
+                    yield "tool_status", {"status": chunk["status"]}
                 elif mode == "updates":
                     for event_name, data in _update_events(chunk):
                         yield event_name, data
             yield "done", {"thread_id": thread_id}
+    except ModelUnavailable as exc:
+        yield "error", {"code": exc.code, "message": str(exc)}
     except Exception:
         yield "error", {"message": "The assistant could not complete this request."}
     finally:

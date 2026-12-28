@@ -23,7 +23,8 @@ services:
       DATABASE_URL: ${CONTAINER_DATABASE_URL:-postgresql+asyncpg://fintech:fintech-local@db:5432/fintech_support}
       TEST_DATABASE_URL: ${CONTAINER_DATABASE_URL:-postgresql+asyncpg://fintech:fintech-local@db:5432/fintech_support}
       GROQ_API_KEY: ${GROQ_API_KEY:-}
-      LLM_MODEL: ${LLM_MODEL:-openai/gpt-oss-20b}
+      PLANNER_TOKEN_BUDGET: ${PLANNER_TOKEN_BUDGET:-4096}
+      LLM_MODEL: ${LLM_MODEL:-openai/gpt-oss-120b}
       JWT_SECRET: ${JWT_SECRET:-}
       JWT_EXPIRE_MINUTES: ${JWT_EXPIRE_MINUTES:-60}
       FRONTEND_ORIGIN: ${FRONTEND_ORIGIN:-http://localhost:3000}

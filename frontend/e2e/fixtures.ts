@@ -51,9 +51,9 @@ export async function installPickerMocks(page: Page) {
   });
 }
 
-export async function signIn(page: Page, account = accountFixture()) {
+export async function signIn(page: Page, account: ReturnType<typeof accountFixture> | (() => ReturnType<typeof accountFixture>) = accountFixture()) {
   await installPickerMocks(page);
-  await page.route("**/api/me", (route) => route.fulfill({ json: account }));
+  await page.route("**/api/me", (route) => route.fulfill({ json: typeof account === "function" ? account() : account }));
   await page.goto("/");
   await page.getByRole("button", { name: /Aarav Mehta/ }).click();
   await page.waitForURL("**/chat");

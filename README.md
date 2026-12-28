@@ -76,9 +76,33 @@ The default cutoff is `0.50`, set by `RETRIEVAL_MIN_SIMILARITY`. `--show-all` pr
 
 Skip model-dependent checks with `uv run --env-file .env pytest -m "not model_download"`. To run the small model-backed retrieval check after ingestion, use `uv run --env-file .env pytest -m model_download`.
 
+## Financial reporting in chat
+
+Groq GPT-OSS 120B returns a structured plan. LangGraph validates it, runs account-scoped tools and renders the results. The model receives the current question, compact references, up to three recent question and answer pairs and a rolling summary of older outcomes. The full transcript stays in PostgreSQL. The agent updates the summary locally, with no extra model call. Page navigation and confirmation use checkpointed state and make no model call.
+
+- After a transaction search, ask “What is the total amount?” for the sum, average and range of all matched amounts across pages. This includes failed payments and credits. Ask about spending for completed debit purchases only. Merchant matching ignores case, whitespace differences and accents.
+- After listing a single card, “block that” requests confirmation for the same card. If there are multiple cards or the list changed, select a card explicitly.
+- Totals cover the complete matching history, with ten transactions per page by default. Asking about spending or balance preserves the page. An explicit new transaction list replaces it.
+- Spending includes completed debit purchases before refunds. Cash flow includes posted credits, transfers, withdrawals, failed debits and reversals. Transfers and refunds are separate from earned income.
+- Dates use UTC. This month runs through today. Last month and the last N months mean completed calendar months. Last N days includes today. Change percentages use the absolute earlier amount. A zero baseline gives N/A.
+- Use “Show transactions on card ending 4111” to filter by card. Copy the full `TX-` reference from the account panel to look up a payment. “Show next trans”, “next tickets” and “previous complaints” keep separate positions.
+- Ask “Show complaints raised this month for Metro Foods” to filter by date raised (UTC) and merchant. You can also filter by payment reference.
+- Ask “Show my open tickets” for tickets across chats on the same visitor account. To check a ticket or complaint in a new chat, include the full reference and the case type. Switching to a different visitor creates a separate history.
+- To link a new support ticket to a payment, select one transaction and ask “Open a ticket for it”. Review the payment before confirming. Existing tickets stay unlinked after the migration. Run `uv run alembic upgrade head` from `backend/` before starting the updated backend.
+- Policy replies quote a short excerpt. The web chat displays its document and section in a source chip. The CLI includes the citation in the reply. All write actions require confirmation.
+- The planner retries a rate limit at most twice, with at most 60 seconds of total waiting. A long delay or oversized request returns guidance. Provider quotas still apply.
+
+The planner estimates each request against `PLANNER_TOKEN_BUDGET` (default 4,096 tokens). This includes the schema, prompt, context, question and a 1,024-token output allowance. It drops older turns as complete pairs when needed. The rolling summary retains up to six distinct answer highlights. An oversized request gets a shorter-question prompt. Provider limits and actual token counts can differ from this estimate.
+
+[Conversation behaviour](docs/phase-1-behaviour.md) · [Copyable manual checks](docs/phase-1-manual-tests.md)
+
+The agent keeps the current subject, report, payment choices, complaint history and ticket reference in the conversation checkpoint. A question like “What is its status?” after complaint history checks the current complaint record. An explicit payment question checks the linked payment. Ambiguous selections need a row or more detail. A repeated open complaint returns its original reference. The planner can correct an invalid proposal once before execution. Logs include task names, failure categories and token counts. Optional Langfuse tracing masks span payloads.
+
+For the automated replay, point both database URLs at the same disposable, seeded PostgreSQL database. From `backend/`, run `uv run --env-file .env pytest tests/test_memory.py tests/test_conversations.py tests/test_tool_coverage.py -m "not model_download" -q` for all ten profiles with scripted plans. For an optional live replay, ingest policies first and run `DEMOPAY_GROQ_TEST=1 uv run --env-file .env pytest -m live_groq -q -s`. This sends fictional questions and compact context to Groq. The ticket history replay uses up to eight requests, memory up to seven and support up to eleven. The ordinary suite skips live replays.
+
 ## Support agent CLI
 
-Set `GROQ_API_KEY` in the untracked root `.env` and copy it to `backend/.env`. The default model is `openai/gpt-oss-20b`; override it with `LLM_MODEL`. Langfuse tracing runs when both Langfuse keys are configured and is disabled with a warning otherwise.
+Set `GROQ_API_KEY` in the untracked root `.env` and copy it to `backend/.env`. The default model is `openai/gpt-oss-120b`; override it with `LLM_MODEL`. Langfuse tracing runs when both Langfuse keys are configured and is disabled with a warning otherwise.
 
 After seeding the database and ingesting policies, find a demo account ID with a local SQL client:
 

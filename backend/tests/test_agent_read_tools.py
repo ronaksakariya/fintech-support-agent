@@ -2,7 +2,7 @@ import os
 from uuid import uuid4
 
 import pytest
-from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
+from langchain_core.messages import HumanMessage, ToolMessage
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.agent.cli import _psycopg_connection_string
@@ -16,8 +16,12 @@ def test_read_tool_schemas_hide_runtime_and_user_identity() -> None:
     assert {tool.name for tool in READ_TOOLS} == {
         "search_policies",
         "list_transactions",
+        "get_case_status",
+        "list_complaints",
+        "list_tickets",
         "get_transaction",
         "list_cards",
+        "get_account_balance", "get_financial_summary", "compare_periods", "analyze_spending",
     }
     for read_tool in READ_TOOLS:
         schema = read_tool.tool_call_schema.model_fields
@@ -25,33 +29,8 @@ def test_read_tool_schemas_hide_runtime_and_user_identity() -> None:
         assert "runtime" not in schema
 
 
-class RecordingModel:
-    def __init__(self) -> None:
-        self.turns: list[list[object]] = []
-        self.bound_tools: list[str] = []
-
-    def bind_tools(self, tools):
-        self.bound_tools = [tool.name for tool in tools]
-        return self
-
-    async def ainvoke(self, messages):
-        self.turns.append(list(messages))
-        return AIMessage(content="I have your earlier message in this conversation.")
-
-
-class CardCallingModel(RecordingModel):
-    async def ainvoke(self, messages):
-        self.turns.append(list(messages))
-        if any(isinstance(message, ToolMessage) for message in messages):
-            return AIMessage(content="I checked the cards on this account.")
-        return AIMessage(
-            content="",
-            tool_calls=[{"name": "list_cards", "args": {}, "id": "list-cards-call"}],
-        )
-
-
 @pytest.mark.asyncio
-async def test_postgres_checkpointer_retains_earlier_cli_turns() -> None:
+async def test_postgres_checkpointer_retains_earlier_cli_turns(planner_model, monkeypatch) -> None:
     from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
 
     database_url = os.environ.get("TEST_DATABASE_URL") or settings.database_url
@@ -65,7 +44,8 @@ async def test_postgres_checkpointer_retains_earlier_cli_turns() -> None:
 
     thread_id = str(uuid4())
     user_id = str(stable_id("user:failed_debited"))
-    fake_model = RecordingModel()
+    fake_model = planner_model("clarify", "clarify")
+    monkeypatch.setattr("app.agent.tools_read.SessionLocal", async_sessionmaker(engine, expire_on_commit=False))
 
     try:
         async with AsyncPostgresSaver.from_conn_string(
@@ -82,7 +62,7 @@ async def test_postgres_checkpointer_retains_earlier_cli_turns() -> None:
                 config=config,
             )
 
-            card_model = CardCallingModel()
+            card_model = planner_model("list_cards")
             card_graph = build_graph(checkpointer, model=card_model)  # type: ignore[arg-type]
             card_result = await card_graph.ainvoke(
                 {"messages": [HumanMessage(content="List my cards.")]},
@@ -93,15 +73,9 @@ async def test_postgres_checkpointer_retains_earlier_cli_turns() -> None:
             str(message.content) for message in fake_model.turns[1]
         )
         assert "Remember phrase blue mango." in second_turn_text
-        assert fake_model.bound_tools == [
-            "search_policies",
-            "list_transactions",
-            "get_transaction",
-            "list_cards",
-            "block_card",
-            "raise_complaint",
-            "create_ticket",
-        ]
+        tasks = fake_model.schema["properties"]["tasks"]["items"]["enum"]
+        assert all(tool.name in tasks for tool in READ_TOOLS)
+        assert {"block_card", "raise_complaint", "create_ticket"}.issubset(tasks)
 
         tool_messages = [message for message in card_result["messages"] if isinstance(message, ToolMessage)]
         assert len(tool_messages) == 1

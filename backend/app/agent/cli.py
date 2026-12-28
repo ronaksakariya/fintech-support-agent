@@ -11,6 +11,8 @@ from sqlalchemy import select
 from sqlalchemy.engine import make_url
 from langgraph.types import Command
 
+from app.agent.privacy import mask_sensitive_text, mask_trace
+from app.agent.provider import model_client
 from app.agent.graph import build_graph, graph_run_config
 from app.config import settings
 from app.db import SessionLocal
@@ -29,13 +31,7 @@ def _parser() -> argparse.ArgumentParser:
 
 
 def _require_model_settings() -> ChatGroq:
-    if settings.groq_api_key is None or not settings.groq_api_key.get_secret_value().strip():
-        raise RuntimeError("Set GROQ_API_KEY in backend/.env before starting the agent CLI.")
-    return ChatGroq(
-        model=settings.llm_model,
-        temperature=0,
-        api_key=settings.groq_api_key.get_secret_value(),
-    )
+    return model_client()
 
 
 def _langfuse_setup() -> tuple[list[CallbackHandler], Langfuse | None]:
@@ -49,6 +45,7 @@ def _langfuse_setup() -> tuple[list[CallbackHandler], Langfuse | None]:
         public_key=public_key,
         secret_key=secret_key.get_secret_value(),
         host=settings.langfuse_host,
+        mask=mask_trace,
     )
     return [CallbackHandler(public_key=public_key)], client
 
@@ -88,8 +85,7 @@ def _confirmation_input(response: str) -> tuple[bool, str | None]:
 async def _invoke_turn(graph, question: str, config: dict) -> dict:
     result = await graph.ainvoke(
         {
-            "messages": [HumanMessage(content=question)],
-            "write_actions_this_turn": 0,
+            "messages": [HumanMessage(content=mask_sensitive_text(question))],
         },
         config=config,
     )
@@ -140,7 +136,7 @@ async def _chat(user_id: UUID, thread_id: str, model: ChatGroq) -> None:
                     result = await _invoke_turn(graph, question, config)
                     print(f"Agent: {_message_text(result['messages'][-1].content)}")
                 except Exception as exc:
-                    print(f"Agent run failed: {exc}", file=sys.stderr)
+                    print(f"Agent run failed ({type(exc).__name__}). Please retry.", file=sys.stderr)
     finally:
         if langfuse_client is not None:
             langfuse_client.flush()

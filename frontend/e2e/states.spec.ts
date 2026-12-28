@@ -230,3 +230,24 @@ test("shows salary as a credit in the mobile account panel", async ({ page }) =>
   await page.getByRole("button", { name: "Cancel" }).click();
   await expect(panel).toBeVisible();
 });
+
+test("shows the provider's safe retry guidance and offers a new chat for oversized requests", async ({ page }) => {
+  await signIn(page);
+  await page.route("**/api/chat/stream", async (route) => {
+    const { message } = route.request().postDataJSON();
+    const error = message === "busy"
+      ? { code: "rate_limit", message: "The AI service is busy. Try again in 17 seconds." }
+      : { code: "context_limit", message: "This request is too long. Try a shorter question in a new chat." };
+    await fulfillSse(route, [["error", error]]);
+  });
+  const composer = page.getByRole("textbox", { name: "Message support" });
+  await composer.fill("busy");
+  await composer.press("Enter");
+  await expect(page.getByText(/Try again in 17 seconds/).first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
+  await composer.fill("oversized");
+  await composer.press("Enter");
+  await expect(page.getByText(/This request is too long/).first()).toBeVisible();
+  await page.getByRole("button", { name: "New chat" }).last().click();
+  await expect(page.getByText(/This request is too long/)).toHaveCount(0);
+});

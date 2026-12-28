@@ -1,5 +1,6 @@
 import pytest
 
+from app.agent.replies import policy_excerpt
 from app.rag.retrieve import retrieve_policies
 
 
@@ -20,3 +21,11 @@ async def test_policy_questions_return_citations_and_unrelated_query_returns_non
         assert all(result.document_title and result.section_title and result.chunk_id for result in results)
 
     assert await retrieve_policies("What temperature should I bake sourdough bread?") == []
+
+    query = "Failed payments that were debited, reversal window and when the money is returned"
+    failed = await retrieve_policies(query)
+    assert failed[0].section_title == "Failed payments that were debited"
+    excerpt = policy_excerpt(failed[0].content, query)
+    assert "5 business days" in excerpt and "same DemoPay balance" in excerpt
+    assert excerpt in failed[0].content and len(excerpt.split()) <= 60
+    assert "fictional demo policy" not in excerpt

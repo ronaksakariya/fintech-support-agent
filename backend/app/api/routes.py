@@ -73,7 +73,7 @@ async def demo_login(
 
 @router.post("/auth/demo-reset", response_model=TokenResponse, tags=["auth"])
 async def demo_reset(
-    user: User = Depends(get_current_user), session: AsyncSession = Depends(get_session)
+    user: User = Depends(get_current_user), session: AsyncSession = Depends(get_session, scope="function")
 ) -> TokenResponse:
     return await reset_demo(session, user.id)
 

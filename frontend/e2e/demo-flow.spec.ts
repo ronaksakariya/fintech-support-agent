@@ -33,10 +33,7 @@ test("requires a click before resume approval and refreshes card status from /me
   let cardStatus = "active";
   let resumeCount = 0;
   const decisions: boolean[] = [];
-  await signIn(page, accountFixture({ status: cardStatus }));
-
-  await page.unroute("**/api/me");
-  await page.route("**/api/me", (route) => route.fulfill({ json: accountFixture({ status: cardStatus }) }));
+  await signIn(page, () => accountFixture({ status: cardStatus }));
   await page.route("**/api/chat/stream", (route) => fulfillSse(route, [
     ["confirmation_required", {
       action: "block_card",

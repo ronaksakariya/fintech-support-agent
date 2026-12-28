@@ -5,7 +5,7 @@ description = "Foundation and fake bank for the fintech support agent"
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
 dependencies = [
-    "fastapi>=0.115,<1",
+    "fastapi>=0.121.0,<1",
     "PyJWT>=2.10,<3",
     "uvicorn[standard]>=0.34,<1",
     "pydantic-settings>=2.8,<3",
@@ -48,4 +48,4 @@ dev = [
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 testpaths = ["tests"]
-markers = ["model_download: requires BAAI/bge-m3 and an ingested PostgreSQL policy database"]
+markers = ["live_groq: opt-in real Groq test with a limited request budget", "model_download: requires BAAI/bge-m3 and an ingested PostgreSQL policy database"]

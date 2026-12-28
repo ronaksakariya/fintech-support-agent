@@ -202,32 +202,8 @@ def test_policy_tool_updates_emit_source_citations():
 
 
 @pytest.mark.asyncio
-async def test_api_stream_pauses_for_confirmation_and_resumes(api_database, monkeypatch):
-    class FakeModel:
-        def __init__(self):
-            self.calls = 0
-
-        def bind_tools(self, tools):
-            return self
-
-        async def ainvoke(self, messages):
-            from langchain_core.messages import AIMessage
-
-            self.calls += 1
-            if self.calls == 1:
-                return AIMessage(
-                    content="",
-                    tool_calls=[
-                        {
-                            "name": "block_card",
-                            "args": {"card_id": str(api_database["card_id"])},
-                            "id": "api-block-card",
-                        }
-                    ],
-                )
-            return AIMessage(content="Your card is now blocked.")
-
-    model = FakeModel()
+async def test_api_stream_pauses_for_confirmation_and_resumes(api_database, monkeypatch, planner_model):
+    model = planner_model("block_card")
     monkeypatch.setattr(streaming, "_model", lambda: model)
     async with await _client() as client:
         token = (await client.post("/auth/demo-login", json={"user_id": str(api_database["user_id"])})).json()["access_token"]
@@ -306,3 +282,75 @@ async def test_visitor_isolation_reset_and_expiry(api_database):
             assert await purge_expired(db) >= 1
             assert await db.get(Transaction, UUID(fresh["recent_transactions"][0]["id"])) is None
         assert (await client.get("/me", headers=auth_b)).json() == b
+
+
+@pytest.mark.asyncio
+async def test_streamed_reports_keep_page_and_require_real_approval(api_database, monkeypatch, planner_model):
+    from app.rag.retrieve import PolicySearchResult
+
+    async def retrieve(query):
+        return [PolicySearchResult("Failed Payments", "Debited payments", uuid4(),
+                                   "Reversal within 5 business days.", 0.94)]
+
+    monkeypatch.setattr(tools_read, "retrieve_policies", retrieve)
+    model = planner_model(
+        dict(tasks=["list_transactions", "search_policies"]),
+        dict(tasks=["compare_periods"], reference="categories", period="this_month", baseline="last_month",
+             filters=dict(categories=["Food & Dining"])),
+        dict(tasks=["search_policies"], policy_query="Failed payment"),
+        dict(tasks=["get_transaction"], reference="transaction", detail="merchant"),
+        "list_complaints",
+        dict(tasks=["raise_complaint"], reference="transaction"),
+        dict(tasks=["list_complaints"], reference="page", page=2),
+        dict(tasks=["get_case_status"], reference="complaint"),
+        dict(tasks=["search_policies", "raise_complaint"], reference="transaction"),
+    )
+    monkeypatch.setattr(streaming, "_model", lambda: model)
+    async with await _client() as client:
+        token = (await client.post("/auth/demo-login", json={"user_id": str(api_database["user_id"])})).json()["access_token"]
+        headers = {"Authorization": f"Bearer {token}"}
+        thread = None
+
+        async def send(text):
+            nonlocal thread
+            result = await client.post("/chat/stream", json={"thread_id": thread, "message": text}, headers=headers)
+            assert "event: done" in result.text, result.text
+            thread = result.text.split('"thread_id": "', 1)[1].split('"', 1)[0]
+            return result.text
+
+        first = await send("Show me all my transactions.")
+        assert "1–10 of 343" in first and "event: sources" not in first
+        assert "Searching company policies" not in first
+        assert "11–20 of 343" in await send("next")
+        assert "21–30 of 343" in await send("yes")
+        report = await send("Compare my spending on food and entertainment separately for this month "
+                            "versus last month. Include percentage changes for both categories.")
+        assert "Food & Dining" in report and "Entertainment & Cinema" in report
+        assert "31–40 of 343" in await send("Please show me the next 10 transactions.")
+        failed = await send("Find my failed debited transaction and explain when I will receive my money back with policy sources.")
+        assert "Metro Foods" in failed and "5 business days" in failed
+        assert failed.count("event: sources") == 1
+        assert failed.count("Failed Payments") == failed.count("Debited payments") == 1
+        merchant = await send("who was the merchant")
+        assert "Metro Foods" in merchant and "event: sources" not in merchant
+        history_request = "Show me all raised complaints."
+        assert "no complaints" in await send(history_request)
+        confirmation = await send("raise a complaint for this failed trans")
+        assert "event: confirmation_required" in confirmation
+        typed = await client.post("/chat/stream", json={"thread_id": thread, "message": "y"}, headers=headers)
+        assert "confirmation buttons" in typed.text
+        response = await client.post("/chat/resume", json={"thread_id": thread, "approved": True}, headers=headers)
+        assert "Complaint raised" in response.text
+        repeated = await client.post("/chat/resume", json={"thread_id": thread, "approved": True}, headers=headers)
+        assert "no pending action" in repeated.text
+        reference = str(UUID(response.text.split("Reference ")[1][:36]))
+        history = await send(history_request)
+        assert all(term in history for term in ("Metro Foods", reference, "Open", "₹1,299.00"))
+        assert "event: confirmation_required" not in history
+        status = await send("What is its status?")
+        assert "Open" in status and reference in status
+        duplicate = await send("Raise a complaint for that failed transaction again.")
+        assert "already exists" in duplicate and reference in duplicate
+        assert "event: sources" not in duplicate and "event: confirmation_required" not in duplicate
+        assert len(model.turns) == 9
+        await client.post("/auth/demo-reset", headers=headers)

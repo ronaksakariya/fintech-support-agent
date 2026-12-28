@@ -88,8 +88,8 @@ export function ChatWorkspace() {
         receivedError = true;
         dispatch({
           type: "stream_failed",
-          message: duringResume ? "We couldn’t confirm the result." : "The reply stopped.",
-          retryKind: duringResume ? "resume" : "message",
+          message: duringResume ? "We couldn’t confirm the result." : event.data.message,
+          retryKind: duringResume ? "resume" : event.data.code === "context_limit" ? "new-chat" : "message",
         });
         if (!duringResume || confirmationSeen) refreshAccount();
         continue;

@@ -8,5 +8,23 @@ class AgentState(MessagesState):
 
     pending_write_call: dict[str, Any] | None
     confirmation_text: str | None
-    ignored_tool_calls: list[dict[str, Any]]
-    write_actions_this_turn: int
+    page: dict[str, Any] | None
+    complaint_page: dict[str, Any] | None
+    last_list: str
+    offered_next: bool
+    report: dict[str, Any] | None
+    selection: list[dict[str, Any]]
+    plan: dict[str, Any]
+    owner: str
+    focus: str
+    merchant: str | None
+    selection_count: int
+    complaints: list[dict[str, str]]
+    complaint_count: int
+    ticket: str | None
+    ticket_page: dict[str, Any] | None
+    ticket_transaction_id: str | None
+    last_action: dict[str, str] | None
+    cards: list[dict[str, str]]
+    recent_turns: list[dict[str, str]]
+    summary: list[str]

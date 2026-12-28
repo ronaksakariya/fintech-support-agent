@@ -8,6 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.agent.replies import money
 from app.db import SessionLocal
 from app.models import AuditLog, Card, Complaint, Ticket, Transaction
 
@@ -39,7 +40,7 @@ def _parse_id(raw: Any) -> UUID | None:
         return None
 
 
-def _ticket_thread_id(user_id: UUID, thread_id: str) -> str:
+def scoped_ticket_thread(user_id: UUID, thread_id: str) -> str:
     """Namespace ticket thread IDs so the global unique index is user-scoped."""
     prefix = f"{user_id}:"
     return thread_id if thread_id.startswith(prefix) else f"{prefix}{thread_id}"
@@ -131,6 +132,8 @@ async def _inspect_action(
         transaction = await session.scalar(statement)
         if transaction is None:
             return ActionCheck(False, "NOT_FOUND", NOT_FOUND_MESSAGE)
+        if transaction.status == "pending":
+            return ActionCheck(False, "PENDING", "This payment is still pending. Please wait for it to settle before raising a complaint.", record_id=transaction.id)
         if transaction.status == "reversed":
             return ActionCheck(
                 False,
@@ -165,7 +168,7 @@ async def _inspect_action(
         )
 
     if action == "create_ticket":
-        ticket_thread_id = _ticket_thread_id(user_id, thread_id)
+        ticket_thread_id = scoped_ticket_thread(user_id, thread_id)
         if len(ticket_thread_id) > 128:
             return ActionCheck(False, "INVALID_THREAD_ID", "This conversation ID is too long for a ticket.")
         existing = await session.scalar(
@@ -185,12 +188,21 @@ async def _inspect_action(
         reason_check = _invalid_reason(args.get("reason"))
         if reason_check is not None:
             return reason_check
-        return ActionCheck(
-            True,
-            "READY",
-            "Ticket is ready to be created.",
-            "Create a support ticket for this conversation?",
-        )
+        payment_id = None
+        confirmation = "Create a support ticket for this conversation?"
+        if args.get("transaction_id") is not None:
+            payment_id = _parse_id(args["transaction_id"])
+            if payment_id is None:
+                return ActionCheck(False, "NOT_FOUND", NOT_FOUND_MESSAGE)
+            lookup = select(Transaction).where(Transaction.id == payment_id, Transaction.user_id == user_id)
+            payment = await session.scalar(lookup.with_for_update() if lock else lookup)
+            if payment is None:
+                return ActionCheck(False, "NOT_FOUND", NOT_FOUND_MESSAGE)
+            status = payment.status + (" (debited)" if payment.status == "failed" and payment.debited else "")
+            day = payment.created_at.astimezone(UTC).date()
+            confirmation = (f"Create a support ticket for {payment.merchant}, {money(payment.amount_minor)} "
+                            f"on {day} UTC, {status}? Payment reference {payment.reference_code}")
+        return ActionCheck(True, "READY", "Ticket is ready to be created.", confirmation, payment_id)
 
     return ActionCheck(False, "INVALID_ACTION", "This action is not available.")
 
@@ -288,8 +300,9 @@ async def _apply_action(
     else:
         ticket = Ticket(
             id=uuid4(),
+            transaction_id=check.record_id,
             user_id=user_id,
-            thread_id=_ticket_thread_id(user_id, thread_id),
+            thread_id=scoped_ticket_thread(user_id, thread_id),
             reason=args["reason"].strip(),
             status="open",
         )
@@ -346,7 +359,7 @@ async def execute_action(
 
 
 async def find_open_ticket(*, user_id: UUID, thread_id: str) -> Ticket | None:
-    ticket_thread_id = _ticket_thread_id(user_id, thread_id)
+    ticket_thread_id = scoped_ticket_thread(user_id, thread_id)
     async with SessionLocal() as session:
         return await session.scalar(
             select(Ticket).where(

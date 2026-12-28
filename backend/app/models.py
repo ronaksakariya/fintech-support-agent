@@ -112,6 +112,9 @@ class Ticket(Base):
 
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
     user_id: Mapped[UUID] = mapped_column(Uuid, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    transaction_id: Mapped[UUID | None] = mapped_column(
+        Uuid, ForeignKey("transactions.id", name="fk_tickets_payment", ondelete="SET NULL")
+    )
     thread_id: Mapped[str] = mapped_column(String(128), nullable=False)
     reason: Mapped[str] = mapped_column(String(500), nullable=False)
     status: Mapped[str] = mapped_column(String(16), nullable=False, server_default="open")

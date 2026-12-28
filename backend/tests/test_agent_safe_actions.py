@@ -5,7 +5,6 @@ from uuid import uuid4
 import pytest
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
-from langchain_core.messages import AIMessage, ToolMessage
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.types import Command
 
@@ -29,6 +28,7 @@ async def action_database(monkeypatch):
 
     factory = async_sessionmaker(engine, expire_on_commit=False)
     monkeypatch.setattr(guards, "SessionLocal", factory)
+    monkeypatch.setattr("app.agent.tools_read.SessionLocal", factory)
     user_id = uuid4()
     other_user_id = uuid4()
     card_id = uuid4()
@@ -223,41 +223,21 @@ def test_free_text_confirmation_cannot_approve_a_write():
 
 
 @pytest.mark.asyncio
-async def test_free_text_at_confirmation_cancels_write_and_starts_new_turn(action_database, monkeypatch):
+async def test_free_text_at_confirmation_cancels_write_and_starts_new_turn(action_database, monkeypatch, planner_model):
     user_id = action_database["user_id"]
     card_id = action_database["card_id"]
     thread_id = str(uuid4())
     monkeypatch.setattr("builtins.input", lambda _prompt: "please block it")
 
-    class OneWriteModel:
-        def __init__(self):
-            self.calls = 0
-
-        def bind_tools(self, tools):
-            return self
-
-        async def ainvoke(self, messages):
-            self.calls += 1
-            if self.calls == 1:
-                return AIMessage(
-                    content="",
-                    tool_calls=[
-                        {
-                            "name": "block_card",
-                            "args": {"card_id": str(card_id)},
-                            "id": "free-text-write",
-                        }
-                    ],
-                )
-            return AIMessage(content="I treated that as a new message.")
-
-    graph = build_graph(InMemorySaver(), model=OneWriteModel())
+    model = planner_model("block_card", "clarify")
+    graph = build_graph(InMemorySaver(), model=model)
     result = await _invoke_turn(
         graph,
         "Block my card",
         graph_run_config(user_id=str(user_id), thread_id=thread_id),
     )
-    assert result["messages"][-1].content == "I treated that as a new message."
+    assert model.turns[1][-1].content == "please block it"
+    assert result["pending_write_call"] is None
     async with action_database["factory"]() as session:
         card = await session.get(Card, card_id)
         logs = (await session.scalars(select(AuditLog).where(AuditLog.thread_id == thread_id))).all()
@@ -266,35 +246,12 @@ async def test_free_text_at_confirmation_cancels_write_and_starts_new_turn(actio
 
 
 @pytest.mark.asyncio
-async def test_graph_confirms_only_first_write_call(action_database):
+async def test_graph_confirms_only_first_write_call(action_database, planner_model):
     user_id = action_database["user_id"]
     card_id = action_database["card_id"]
     thread_id = str(uuid4())
 
-    class TwoWriteModel:
-        def bind_tools(self, tools):
-            return self
-
-        async def ainvoke(self, messages):
-            if any(isinstance(message, ToolMessage) for message in messages):
-                return AIMessage(content="The confirmed card action is complete.")
-            return AIMessage(
-                content="",
-                tool_calls=[
-                    {
-                        "name": "block_card",
-                        "args": {"card_id": str(card_id)},
-                        "id": "first-write",
-                    },
-                    {
-                        "name": "create_ticket",
-                        "args": {"reason": "Also make a ticket"},
-                        "id": "second-write",
-                    },
-                ],
-            )
-
-    graph = build_graph(InMemorySaver(), model=TwoWriteModel())
+    graph = build_graph(InMemorySaver(), model=planner_model({"tasks": ["block_card", "create_ticket"]}))
     config = graph_run_config(user_id=str(user_id), thread_id=thread_id)
     paused = await graph.ainvoke(
         {"messages": [{"role": "user", "content": "Block my card and open a ticket."}]},
@@ -303,7 +260,7 @@ async def test_graph_confirms_only_first_write_call(action_database):
     assert paused["__interrupt__"][0].value["confirmation"] == "Block your Visa card ending 4242?"
 
     completed = await graph.ainvoke(Command(resume={"approved": True}), config=config)
-    assert completed["messages"][-1].content == "The confirmed card action is complete."
+    assert completed["messages"][-1].content == "Your card is now blocked."
     async with action_database["factory"]() as session:
         card = await session.get(Card, card_id)
         tickets = (await session.scalars(select(Ticket).where(Ticket.user_id == user_id))).all()
