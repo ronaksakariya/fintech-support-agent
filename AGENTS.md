@@ -75,3 +75,8 @@ Full spec: docs/implementation-plan.md. Read the relevant sections before starti
 - Read [the behaviour contract](docs/phase-1-behaviour.md). Run `uv run --env-file .env pytest tests/test_memory.py tests/test_conversations.py tests/test_provider.py tests/test_api.py -m "not model_download" -q` from `backend/` with both database URLs set to the same disposable, seeded database.
 - Apply the optional ticket payment column from `backend/` with `uv run alembic upgrade head`. Existing tickets remain unlinked. Run `uv run --env-file .env pytest tests/test_tool_coverage.py -q` against the disposable database for ticket history, reference handling, card and complaint filters, and independent pagination.
 - After policy ingestion, the optional `DEMOPAY_GROQ_TEST=1 uv run --env-file .env pytest -m live_groq -q -s` uses the configured Groq key and quota. The ticket history replay allows up to 8 requests, memory up to 7 and support up to 11. Add `-k ticket_history` to run only the ticket replay. Keep it disabled in ordinary test runs.
+
+## Phase 2 transaction investigation
+- Read `docs/phase-2-investigation.md` for the duplicate rule, category baseline and selection behaviour.
+- With both database URLs pointing at a migrated disposable database, run `uv run --env-file .env pytest tests/test_investigation.py -q` from `backend/`.
+- With a seeded test API running and policies ingested, run `DEMOPAY_LIVE=1 npm run test:e2e -- investigation-live.spec.ts --workers=1` from `frontend/` for the live browser replay. It uses Groq quota and creates a complaint for an isolated demo visitor.

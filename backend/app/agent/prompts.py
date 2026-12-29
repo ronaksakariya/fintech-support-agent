@@ -22,8 +22,9 @@ Exact amount: min_minor=max_minor in paise. Above ₹1000 starts at 100001. Comp
 Categories: {categories}. Food means Food & Dining. Named categories use reference=null.
 Reference merchant for "there", categories for prior unnamed categories, report for changed filters.
 search_policies for guidance, timing, refund rules and sources. Include lookup AND policy
-for mixed requests. Failed and deducted means failed, debited=true. For duplicate concerns
-list matching payments and check policy. Omit policy for ordinary lists or actions.
+for mixed requests. Failed and deducted means failed, debited=true. Use investigate_transactions for personal double charges or unusual spending,
+investigation_kind=duplicates, unusual or both. Add search_policies for dispute guidance.
+Keep general policy questions policy-only. Show findings before actions. "Second one" means row 2. Omit policy for ordinary lists or actions.
 list_cards for cards. With card focus "block that" means block_card, reference=card.
 Only set card_selector for last four digits or network explicitly in the current question.
 list_tickets for ticket history across chats (ticket_status open/closed). list_complaints

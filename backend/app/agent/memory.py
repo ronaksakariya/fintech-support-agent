@@ -41,6 +41,10 @@ def remember_read(name: str, data: dict, args: dict) -> dict:
         rows = data["transactions"]
         # A ranked single result is a useful read reference. Writes still check total matches.
         ranked = len(rows) == 1 and start == 0 and args["limit"] == 1 and args["order"] in ("highest", "lowest")
+    elif name == "investigate_transactions":
+        rows = data["transactions"]
+        start, count, ranked = 0, len(rows), False
+        update["offered_next"] = False
     elif name == "get_transaction":
         rows = [data["transaction"]] if data["found"] else []
         start, count, ranked = 0, len(rows), False
@@ -63,7 +67,8 @@ def remember_read(name: str, data: dict, args: dict) -> dict:
     merchants = {r["merchant"] for r in rows}
     requested = (args.get("filters") or {}).get("merchants", [])
     unique = len(merchants) == 1 and (ranked or count == len(rows) or len(requested) == 1)
-    return dict(**update, selection=items, selection_count=count, focus="transaction",
+    return dict(**update, investigation_rows=name == "investigate_transactions",
+                selection=items, selection_count=count, focus="transaction",
                 merchant=items[0]["merchant"] if unique else None)
 
 
@@ -86,7 +91,7 @@ def remember_action(call, result) -> dict:
 def forget_failed(name: str) -> dict:
     if name == "list_cards":
         return dict(cards=[], focus="card")
-    if name in ("list_transactions", "get_transaction"):
+    if name in ("list_transactions", "get_transaction", "investigate_transactions"):
         return dict(selection=[], selection_count=0, merchant=None, focus="transaction", page=None)
     if name == "list_tickets":
         return dict(ticket=None, ticket_transaction_id=None, ticket_page=None, focus="ticket")
@@ -147,10 +152,29 @@ def transaction_target(plan, text, state, *, needs_target):
     if supplied:
         return supplied[0]
     rows = state.get("selection", [])
+    ordinals = {"first": 1, "second": 2, "third": 3, "fourth": 4, "fifth": 5}
+    ordinal = re.search(r"\b(first|second|third|fourth|fifth) (?:one|payment|transaction|charge|row)\b", text)
+    if ordinal and rows and {"get_transaction", "raise_complaint", "create_ticket"}.intersection(plan.tasks):
+        number = ordinals[ordinal[1]]
+        if plan.transaction_number not in (None, number):
+            raise Clarify(CHOOSE)
+        plan.transaction_number = number
+    elif not re.search(r"\d|\b(?:first|second|third|fourth|fifth|last)\b", text):
+        # A demonstrative refers to the focused object. A row number echoed
+        # from an old investigation table cannot override that focus.
+        if (state.get("focus") in ("transaction", "complaint")
+                and {"get_transaction", "raise_complaint", "create_ticket"}.intersection(plan.tasks)
+                and re.search(r"\b(?:that|this) (?:(?:failed|pending|debited) )?(?:payment|transaction|charge)\b", text)):
+            plan.transaction_number = None
+            plan.reference = "transaction"
+        elif (state.get("focus") == "complaint" and "raise_complaint" in plan.tasks
+              and re.search(r"\b(?:that|this) complaint\b", text)):
+            plan.transaction_number = None
+            plan.reference = "complaint"
     if plan.transaction_number is not None:
         # A provider may echo the sole visible row even for a pronoun.
         unique = len(rows) == 1 and state.get("selection_count") == 1
-        if not unique and not re.search(rf"\b{plan.transaction_number}\b", text):
+        if not unique and not ordinal and not re.search(rf"\b{plan.transaction_number}\b", text):
             raise Clarify(CHOOSE)
         for row in rows:
             if row["number"] == plan.transaction_number:

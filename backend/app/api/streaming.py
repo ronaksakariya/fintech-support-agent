@@ -100,6 +100,7 @@ def _update_events(update: Any) -> list[tuple[str, Any]]:
                         "get_financial_summary": "Calculating your cash flow",
                         "analyze_spending": "Calculating your spending",
                         "compare_periods": "Comparing the two periods",
+                        "investigate_transactions": "Investigating payments",
                         "list_transactions": "Checking your transactions",
                         "list_tickets": "Checking your support tickets",
                         "list_complaints": "Checking your complaints",

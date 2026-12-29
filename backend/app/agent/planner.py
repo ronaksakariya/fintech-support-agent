@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from app.agent.context import planner_messages
 from app.agent.financials import Filters, Grouping, Order, clean, match_key, resolve_period
+from app.agent.investigation import InvestigationKind
 from app.agent.memory import PAGES, Clarify, case_args, resolve_subject, transaction_target
 from app.agent.privacy import PAYMENT_CODE, RECORD_ID, mask_sensitive_text
 from app.agent.prompts import SYSTEM_PROMPT
@@ -20,7 +21,7 @@ from app.agent.tools_write import WRITE_TOOL_NAMES
 from app.demo_bank import MERCHANTS
 
 log = logging.getLogger(__name__)
-Task = Literal["list_tickets", "summarize_transactions", "get_case_status", "list_transactions", "list_complaints", "get_transaction", "get_account_balance", "list_cards",
+Task = Literal["investigate_transactions", "list_tickets", "summarize_transactions", "get_case_status", "list_transactions", "list_complaints", "get_transaction", "get_account_balance", "list_cards",
                "get_financial_summary", "analyze_spending", "compare_periods", "search_policies",
                "block_card", "raise_complaint", "create_ticket", "help", "clarify", "refuse"]
 
@@ -36,6 +37,16 @@ DIRECT = {
     "help": "I can check your balance, compare spending, find payments, explain policies, show your complaints and tickets and help with cards.",
 }
 
+DATE_MENTION = re.compile(
+    r"\b(?:today|yesterday|overnight|last night|this morning|"
+    r"(?:last|past|previous|this|current)\s+(?:\w+\s+){0,2}(?:days?|weeks?|weekend|months?|years?|quarters?)|"
+    r"(?:days?|weeks?|months?|years?) ago|"
+    r"monday|tuesday|wednesday|thursday|friday|saturday|sunday|"
+    r"jan(?:uary)?|feb(?:ruary)?|march|apr(?:il)?|(?:in|on|from|since) may|may \d{1,2}|"
+    r"june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\b"
+    r"|\b(?:\d{4}-\d{2}-\d{2}|\d{1,2}[/-]\d{1,2})\b"
+)
+
 
 class Plan(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -44,6 +55,7 @@ class Plan(BaseModel):
     reference: Literal["report", "merchant", "categories", "transaction", "page", "complaint", "ticket", "card"] | None = None
     detail: Literal["merchant", "amount", "date", "status", "category", "payment_method", "reference"] | None = None
     period: str = "all"
+    investigation_kind: InvestigationKind | None = None
     baseline: str | None = None
     cash_flow: bool = False
     income_share: bool = False
@@ -104,6 +116,24 @@ def page_request(text: str, state: AgentState) -> dict | None:
     elif subject and subject.startswith(("trans", "txn", "payment")):
         task = "list_transactions"
     return continuation(state, -1 if explicit and explicit[1] != "next" else 1, task)
+
+
+def finding_request(text: str, state: AgentState) -> dict | None:
+    """Opening a numbered finding is navigation within a verified, read-only result."""
+    if state.get("focus") != "transaction" or not state.get("investigation_rows"):
+        return None
+    match = re.fullmatch(
+        r"(?:please )?(?:show(?: me)?|open|view)(?: details (?:of|for))? (?:the )?"
+        r"(?:row (\d{1,4})|(first|second|third|fourth|fifth) (?:one|row|payment|transaction))[.!?]*",
+        clean(text).casefold(),
+    )
+    if not match:
+        return None
+    number = int(match[1]) if match[1] else ("first", "second", "third", "fourth", "fifth").index(match[2]) + 1
+    row = next((row for row in state.get("selection", []) if row["number"] == number), None)
+    if row is None:
+        raise Clarify("Please choose a row from the investigation results.")
+    return {"reads": [tool_call("get_transaction", transaction_id=row["id"])], "writes": []}
 
 
 def continuation(state: AgentState, step: int, task: str) -> dict:
@@ -288,6 +318,17 @@ def prepare(plan: Plan, question: str, state: AgentState, today: date) -> dict:
         tasks.remove("search_policies")
     if "list_complaints" in tasks and "raise_complaint" in tasks:
         tasks.remove("raise_complaint")
+    if "investigate_transactions" in tasks:
+        # A request to investigate and optionally dispute first displays the evidence.
+        # Choose one of the verified payments on a subsequent turn.
+        tasks = [t for t in tasks if t not in WRITE_TOOL_NAMES and t not in ("get_transaction", "list_transactions")]
+        if re.search(r"\b(polic(?:y|ies)|sources?|citations?|dispute rules?)\b", text) and "search_policies" not in tasks:
+            tasks.append("search_policies")
+        # Keep flagged rows as the active selection after a combined spending report.
+        tasks.remove("investigate_transactions")
+        tasks.append("investigate_transactions")
+        if "search_policies" in tasks and plan.investigation_kind != "unusual":
+            plan.policy_query = "Suspected duplicate payments same merchant same amount within 10 minutes dispute"
     writes = [tool_call(t) for t in tasks if t in WRITE_TOOL_NAMES]
     if "block_card" in tasks and "list_cards" not in tasks:
         tasks.append("list_cards")
@@ -317,6 +358,10 @@ def prepare(plan: Plan, question: str, state: AgentState, today: date) -> dict:
             tasks.append("search_policies")
     if needs_tx and failed_debit:
         f.status, f.debited = "failed", True
+        # Asking when a refund will arrive does not date the original charge.
+        if not DATE_MENTION.search(text):
+            period = (None, None)
+            dates = dict(date_from=None, date_to=None)
     tx_id = None
     if needs_tx:
         detail = "get_transaction" in tasks and "list_transactions" not in tasks
@@ -348,7 +393,9 @@ def prepare(plan: Plan, question: str, state: AgentState, today: date) -> dict:
         if task in WRITE_TOOL_NAMES:
             continue
         args = {}
-        if task == "get_transaction":
+        if task == "investigate_transactions":
+            args = dict(kind=plan.investigation_kind or "both", filters=f.model_dump(), **dates)
+        elif task == "get_transaction":
             args = {"transaction_id": str(tx_id)}
         elif task == "get_case_status":
             args = case_args(plan.reference, state, text)
@@ -389,6 +436,8 @@ async def propose(planner, state: AgentState) -> dict:
     question = mask_sensitive_text(str(state["messages"][-1].content))
     if "[REDACTED]" in question or "[CARD NUMBER REDACTED]" in question:
         raise Clarify("Please never share card numbers, passwords, OTPs, PINs or CVVs. Ask again without those details.")
+    if finding := finding_request(question, state):
+        return finding
     if page := page_request(question, state):
         return page
     today = datetime.now(UTC).date()

@@ -1,7 +1,9 @@
 """Reject missing, mismatched or incomplete tool results before rendering or confirmation."""
 import json
+from datetime import datetime, timedelta
 from uuid import UUID
 
+from app.agent.investigation import MIN_HISTORY, MAX_FINDINGS_PER_KIND
 from app.agent.financials import match_key, percentage, summary
 
 
@@ -24,6 +26,22 @@ def verified_result(call, message) -> dict:
         elif data["found"]:
             key = "reference_code" if args["transaction_id"].startswith("TX-") else "transaction_id"
             require(data["transaction"][key] == args["transaction_id"])
+    elif name == "investigate_transactions":
+        rows = data["transactions"]
+        require(data["kind"] == args["kind"] and 0 <= data["insufficient"] <= data["checked"])
+        require(len({UUID(row["transaction_id"]) for row in rows}) == len(rows))
+        indices = set(range(1, len(rows) + 1))
+        for a, b in data["pairs"]:
+            require(a in indices and b in indices and a != b)
+            left, right = rows[a - 1], rows[b - 1]
+            require(match_key(left["merchant"]) == match_key(right["merchant"]))
+            require(left["amount_minor"] == right["amount_minor"] and left["currency"] == right["currency"])
+            gap = datetime.fromisoformat(right["created_at"]) - datetime.fromisoformat(left["created_at"])
+            require(timedelta(0) <= gap <= timedelta(minutes=10))
+        require(all(item["row"] in indices and item["prior"] >= MIN_HISTORY and
+                    0 <= item["low"] <= item["high"] < rows[item["row"] - 1]["amount_minor"] for item in data["unusual"]))
+        require(len(data["pairs"]) == min(data["pair_count"], MAX_FINDINGS_PER_KIND))
+        require(len(data["unusual"]) == min(data["unusual_count"], MAX_FINDINGS_PER_KIND))
     elif name in ("list_transactions", "list_complaints", "list_tickets"):
         payments = name == "list_transactions"
         rows = data[name.removeprefix("list_")]

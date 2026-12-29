@@ -150,13 +150,8 @@ test("shows access denied and honors the 429 Retry-After duration", async ({ pag
 });
 
 test("does not resend a failed confirmation resume and reloads account data", async ({ page }) => {
-  await signIn(page);
-  let meCalls = 0;
-  await page.unroute("**/api/me");
-  await page.route("**/api/me", async (route) => {
-    meCalls += 1;
-    await route.fulfill({ json: accountFixture() });
-  });
+  let resumeCalls = 0;
+  await signIn(page, () => accountFixture({ status: resumeCalls ? "blocked" : "active" }));
   await page.route("**/api/chat/stream", (route) => fulfillSse(route, [
     ["confirmation_required", {
       action: "block_card",
@@ -165,19 +160,17 @@ test("does not resend a failed confirmation resume and reloads account data", as
     }],
     ["done", { thread_id: threadId }],
   ]));
-  let resumeCalls = 0;
   await page.route("**/api/chat/resume", async (route) => {
     resumeCalls += 1;
     await route.fulfill({ status: 503, json: { error: "unavailable" } });
   });
 
   await page.getByRole("button", { name: "Block my card" }).click();
-  await expect(page.getByText("Metro Foods", { exact: true })).toBeVisible();
+  await expect(page.getByText("Active", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Block card" }).click();
   await expect(page.getByRole("region", { name: "Support chat" }).getByRole("alert")).toContainText("We couldn’t confirm the result.");
-  await page.waitForTimeout(300);
+  await expect(page.getByText("Blocked", { exact: true })).toBeVisible();
   expect(resumeCalls).toBe(1);
-  expect(meCalls).toBe(2);
 });
 
 test("shows backend-down state when the stream connection fails", async ({ page }) => {

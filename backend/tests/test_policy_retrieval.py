@@ -1,6 +1,6 @@
 import pytest
 
-from app.agent.replies import policy_excerpt
+from app.agent.replies import policy_excerpt, render
 from app.rag.retrieve import retrieve_policies
 
 
@@ -29,3 +29,16 @@ async def test_policy_questions_return_citations_and_unrelated_query_returns_non
     assert "5 business days" in excerpt and "same DemoPay balance" in excerpt
     assert excerpt in failed[0].content and len(excerpt.split()) <= 60
     assert "fictional demo policy" not in excerpt
+
+    query = "Suspected duplicate payments same merchant same amount within 10 minutes dispute"
+    results = await retrieve_policies(query)
+    source = results[0]
+    assert source.section_title == "Suspected duplicate payments"
+    data = {"results": [vars(source)]}
+    reply = render("search_policies", data, {"query": query})
+    assert "within 10 minutes" in reply
+    assert "If the merchant confirms that one payment was duplicated" in reply
+    assert "reversed within 3 business days" in reply
+    assert "If the merchant does not confirm the duplicate, the customer should raise a complaint" in reply
+    assert "identify both transaction entries" in reply
+    assert source.section_title in reply

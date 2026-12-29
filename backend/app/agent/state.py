@@ -18,6 +18,7 @@ class AgentState(MessagesState):
     owner: str
     focus: str
     merchant: str | None
+    investigation_rows: bool
     selection_count: int
     complaints: list[dict[str, str]]
     complaint_count: int

@@ -14,7 +14,7 @@ from app.scripts.seed import stable_id
 
 def test_read_tool_schemas_hide_runtime_and_user_identity() -> None:
     assert {tool.name for tool in READ_TOOLS} == {
-        "search_policies",
+        "search_policies", "investigate_transactions",
         "list_transactions",
         "get_case_status",
         "list_complaints",

@@ -30,7 +30,7 @@ async def test_real_planner_with_fictional_account(monkeypatch, conversation, sc
     async def trace_plan(*args, **kwargs):
         proposal = await provider.request_plan(*args, **kwargs)
         if proposal:
-            print({k: proposal.get(k) for k in ("tasks", "reference", "detail", "transaction_number")}, flush=True)
+            print({k: proposal.get(k) for k in ("tasks", "reference", "detail", "transaction_number", "period", "filters")}, flush=True)
         return proposal
 
     monkeypatch.setattr(planner, "request_plan", trace_plan)

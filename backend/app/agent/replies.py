@@ -136,6 +136,33 @@ def spending(data: dict, args: dict) -> str:
 
 
 def render(name: str, data: dict, args: dict, *, detail=None, inline_citations: bool = True) -> str:
+    if name == "investigate_transactions":
+        lines = [f"Reviewed **{data['checked']} settled debit purchases** · {heading(args)}."]
+        if data["kind"] in ("duplicates", "both"):
+            lines.append(f"Suspected duplicate pairs: **{data['pair_count']}** "
+                         "(same merchant and amount within 10 minutes).")
+            for a, b in data["pairs"]:
+                lines.append(f"Rows {a} and {b} match the duplicate rule.")
+        if data["kind"] in ("unusual", "both"):
+            count = f"Unusual purchases: **{data['unusual_count']}**."
+            if data["unusual_count"]:
+                count += " These exceed the earlier category maximum and are at least 3× its median."
+            lines.append(count)
+            for item in data["unusual"]:
+                lines.append(f"Row {item['row']}: {item['prior']} earlier purchases in this category "
+                             f"ranged from {money(item['low'])} to {money(item['high'])}.")
+            if data["insufficient"]:
+                lines.append(f"Insufficient history for {data['insufficient']} purchases "
+                             "(fewer than five earlier purchases in their category).")
+        if data["checked"] == 0:
+            lines.append("There are no eligible purchases to assess in this period.")
+        if data["transactions"]:
+            lines.append(table(["Row", "Time (UTC)", "Merchant", "Category", "Amount", "Payment reference"],
+                               [[i, row["created_at"].replace("T", " ")[:19], row["merchant"], row["category"],
+                                 money(row["amount_minor"]), row["reference_code"]]
+                                for i, row in enumerate(data["transactions"], 1)]))
+            lines.append("Showing up to five most recent findings of each kind. Choose a row for details or a complaint.")
+        return "\n\n".join(lines)
     if name == "get_account_balance":
         return f"Your current account balance is **{money(data['balance_minor'])}**."
     if name == "list_cards":
@@ -197,7 +224,12 @@ def render(name: str, data: dict, args: dict, *, detail=None, inline_citations: 
         if not data["results"]:
             return "I couldn’t find a supporting policy. I can create a support ticket if you’d like."
         source = data["results"][0]
-        excerpt = policy_excerpt(source["content"], args["query"])
+        # The duplicate section has separate paragraphs for the rule and what
+        # to do next. Keep both so the reversal's conditions stay with the advice.
+        if source["section_title"] == "Suspected duplicate payments":
+            excerpt = source["content"].strip()
+        else:
+            excerpt = policy_excerpt(source["content"], args["query"])
         if not inline_citations:
             return excerpt
         return f"{excerpt}\n\n*{source['document_title']} · {source['section_title']}*"

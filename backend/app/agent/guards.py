@@ -163,7 +163,7 @@ async def _inspect_action(
             True,
             "READY",
             "Transaction is eligible for a complaint.",
-            f"Raise a complaint about your {transaction.merchant} payment of Rs {amount_rupees:.2f} on {day}?",
+            f"Raise a complaint about your {transaction.merchant} payment of Rs {amount_rupees:.2f} on {day}? Payment reference {transaction.reference_code}",
             transaction.id,
         )
 

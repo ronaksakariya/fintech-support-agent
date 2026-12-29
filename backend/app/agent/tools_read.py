@@ -11,6 +11,7 @@ from sqlalchemy import select
 from app.agent.financials import (
     Filters, Grouping, Order, Period, Status, compare, match_key, percentage, spending, stats, summary,
 )
+from app.agent.investigation import InvestigationKind, MAX_FINDINGS_PER_KIND, investigate
 from app.db import SessionLocal
 from app.models import Card, Complaint, Ticket, Transaction, User
 from app.rag.retrieve import retrieve_policies
@@ -210,6 +211,37 @@ async def compare_periods(*, runtime: ToolRuntime, earlier: Period, later: Perio
 
 
 @tool
+async def investigate_transactions(*, runtime: ToolRuntime, kind: InvestigationKind = "both",
+                                   date_from: date | None = None, date_to: date | None = None,
+                                   filters: Filters | None = None) -> str:
+    """Review scoped purchases for suspected duplicate pairs and unusual category spending."""
+    owner = _runtime_user_id(runtime)
+    rows = await history(owner, Filters(), (None, date_to))
+    scope = filters or Filters()
+    if scope == Filters():
+        candidates = {r.id for r in rows if date_from is None or r.created_at.astimezone(UTC).date() >= date_from}
+    else:
+        candidates = {r.id for r in await history(owner, scope, (date_from, date_to))}
+    result = investigate(rows, candidates, kind)
+    selected = {}
+
+    def number(row):
+        if row.id not in selected:
+            selected[row.id] = (len(selected) + 1, _transaction_data(row))
+        return selected[row.id][0]
+
+    pairs = result["pairs"]
+    outliers = result["outliers"]
+    limit = MAX_FINDINGS_PER_KIND
+    groups = [[number(left), number(right)] for left, right in reversed(pairs[-limit:])]
+    unusual = [dict(row=number(row), prior=count, low=low, high=high)
+               for row, count, low, high in reversed(outliers[-limit:])]
+    return json.dumps(dict(kind=kind, checked=result["checked"], insufficient=result["insufficient"],
+                           pair_count=len(pairs), unusual_count=len(outliers), pairs=groups, unusual=unusual,
+                           transactions=[item for _, item in selected.values()]))
+
+
+@tool
 async def get_transaction(transaction_id: UUID | str, *, runtime: ToolRuntime) -> str:
     """Look up an owned payment by UUID or by its exact TX reference."""
     user_id = _runtime_user_id(runtime)
@@ -313,5 +345,5 @@ async def get_case_status(kind: Literal["complaint", "ticket"], record_id: UUID,
     return json.dumps(dict(found=row is not None, kind=kind, **(case_data(row) if row else {})))
 
 
-READ_TOOLS = (get_case_status, list_tickets, search_policies, list_transactions, get_transaction, list_cards, list_complaints,
+READ_TOOLS = (investigate_transactions, get_case_status, list_tickets, search_policies, list_transactions, get_transaction, list_cards, list_complaints,
               get_account_balance, get_financial_summary, analyze_spending, compare_periods)

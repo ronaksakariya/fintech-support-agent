@@ -57,6 +57,12 @@ async def request_plan(planner, messages, budget: RetryBudget):
             if exc.status_code == 413 or (exc.status_code == 400 and "context_length" in str(exc)):
                 raise ModelUnavailable("context_limit", "This request is too long. Try a shorter question in a new chat.") from exc
             if exc.status_code != 429:
+                # Never log the response body: it may include an entire generated plan.
+                error = exc.body if isinstance(exc.body, dict) else {}
+                if isinstance(error.get("error"), dict):
+                    error = error["error"]
+                log.warning("planner_request_failed status=%d schema_validation=%s",
+                            exc.status_code, error.get("code") == "json_validate_failed")
                 raise ModelUnavailable("provider", "The AI service could not process that question. Please retry.") from exc
             delay = retry_delay(exc.response.headers.get("retry-after"), 2 ** (budget.retries + 1))
             if budget.retries >= 2 or budget.waited + delay > 60:
