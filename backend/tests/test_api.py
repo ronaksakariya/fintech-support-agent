@@ -345,7 +345,7 @@ async def test_streamed_reports_keep_page_and_require_real_approval(api_database
         response = await client.post("/chat/resume", json=decision, headers=headers)
         assert "Complaint raised" in response.text
         repeated = await client.post("/chat/resume", json=decision, headers=headers)
-        assert "no pending action" in repeated.text
+        assert "Complaint raised" in repeated.text
         reference = str(UUID(response.text.split("Reference ")[1][:36]))
         history = await send(history_request)
         assert all(term in history for term in ("Metro Foods", reference, "Open", "₹1,299.00"))
@@ -380,7 +380,9 @@ async def test_approval_only_matches_its_pending_action(api_database, monkeypatc
                 "thread_id": thread, "confirmation_id": confirmation_id, "approved": approved,
             }, headers=headers)
 
-        assert "Cancelled" in (await resume(old, False)).text
+        cancelled = await resume(old, False)
+        assert "Cancelled" in cancelled.text
+        assert _event_data(cancelled.text, "done")["confirmation_status"] == "declined"
         second = await client.post("/chat/stream", json={"message": "Block my card", "thread_id": thread},
                                    headers=headers)
         current = _event_data(second.text, "confirmation_required")["confirmation_id"]
@@ -390,7 +392,7 @@ async def test_approval_only_matches_its_pending_action(api_database, monkeypatc
         me = (await client.get("/me", headers=headers)).json()
         assert me["cards"][0]["status"] == "active"
         results = await asyncio.gather(resume(current, True), resume(current, True))
-        assert sum("Your card is now blocked." in result.text for result in results) == 1
+        assert any("Your card is now blocked." in result.text for result in results)
         assert (await client.get("/me", headers=headers)).json()["cards"][0]["status"] == "blocked"
 
     async with api_database["factory"]() as session:
@@ -418,3 +420,127 @@ async def test_synthetic_passcode_is_masked_before_checkpoint_and_never_reaches_
     assert "never share" in response.text
     assert "123987" not in response.text + caplog.text + str(state.values)
     assert "[REDACTED]" in state.values["messages"][0].content
+
+
+@pytest.mark.parametrize("commit_first", [False, True])
+async def test_recovers_approval_response_loss(api_database, monkeypatch, planner_model, commit_first):
+    from app.agent import graph as agent_graph
+    from app.models import Complaint
+
+    model = planner_model(dict(tasks=["raise_complaint"], filters={"status": "failed", "debited": True}),
+                          "list_complaints")
+    monkeypatch.setattr(streaming, "_model", lambda: model)
+    async with await _client() as client:
+        login = await client.post("/auth/demo-login", json={"user_id": str(api_database["user_id"])})
+        headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+        pending = await client.post("/chat/stream", json={
+            "message": "Raise a complaint for my failed debited transaction.",
+        }, headers=headers)
+        key = {"thread_id": _event_data(pending.text, "done")["thread_id"],
+               "confirmation_id": _event_data(pending.text, "confirmation_required")["confirmation_id"]}
+
+        async def check():
+            response = await client.post("/chat/confirmation-status", json=key, headers=headers)
+            assert response.status_code == 200, response.text
+            return response.json()
+
+        assert (await check())["status"] == "pending"
+        unknown = await client.post("/chat/confirmation-status", json={**key, "confirmation_id": str(uuid4())},
+                                    headers=headers)
+        assert unknown.json()["status"] == "unknown"
+        completed = agent_graph.finalize_confirmation
+
+        async def lose_reply(*args, **kwargs):
+            if commit_first:
+                await completed(*args, **kwargs)
+            raise RuntimeError("Synthetic connection loss")
+
+        with monkeypatch.context() as failed_attempt:
+            failed_attempt.setattr(agent_graph, "finalize_confirmation", lose_reply)
+            lost = await client.post("/chat/resume", json={**key, "approved": True}, headers=headers)
+            assert "event: error" in lost.text and "Complaint raised" not in lost.text
+
+        if not commit_first:
+            assert (await check())["status"] == "pending"
+            final = await client.post("/chat/resume", json={**key, "approved": True}, headers=headers)
+            assert "Complaint raised" in final.text
+        result = await check()
+        assert result["status"] == "applied" and "Complaint raised" in result["message"]
+
+        retry = await client.post("/chat/resume", json={**key, "approved": False}, headers=headers)
+        assert result["message"] in retry.text
+        assert _event_data(retry.text, "done")["confirmation_status"] == "applied"
+        history = await client.post("/chat/stream", json={
+            "thread_id": key["thread_id"], "message": "Show my complaints.",
+        }, headers=headers)
+        assert "1–1 of 1" in history.text and result["message"].split("Reference ")[1] in history.text
+
+    async with api_database["factory"]() as session:
+        user_id = UUID(key["thread_id"].split(":")[0])
+        complaints = (await session.scalars(select(Complaint).where(Complaint.user_id == user_id))).all()
+        audits = (await session.scalars(select(AuditLog).where(AuditLog.user_id == user_id))).all()
+        assert len(complaints) == len(audits) == 1
+        assert str(complaints[0].id) in result["message"]
+
+
+async def test_reply_retry_reuses_thread_and_checkpoint(api_database, monkeypatch, planner_model):
+    from app.agent.provider import ModelUnavailable
+
+    model = planner_model(ModelUnavailable("connection", "Test connection failure"), "get_account_balance")
+    monkeypatch.setattr(streaming, "_model", lambda: model)
+    async with await _client() as client:
+        login = await client.post("/auth/demo-login", json={"user_id": str(api_database["user_id"])})
+        headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+        msg = {"message": "What is my balance?", "turn_id": str(uuid4())}
+        first = await client.post("/chat/stream", json=msg, headers=headers)
+        thread = _event_data(first.text, "thread")["thread_id"]
+        assert "Test connection failure" in first.text
+        second = await client.post("/chat/stream", json=msg, headers=headers)
+        assert _event_data(second.text, "done")["thread_id"] == thread
+        msg["thread_id"] = thread
+        third = await client.post("/chat/stream", json=msg, headers=headers)
+        assert "Your current account balance" in second.text
+        assert _event_data(second.text, "token") == _event_data(third.text, "token")
+        assert len(model.turns) == 2
+        conflict = await client.post("/chat/stream", json={**msg, "message": "Show my cards."}, headers=headers)
+        assert _event_data(conflict.text, "error")["code"] == "stale_turn"
+
+
+async def test_reply_retry_replays_saved_text_before_finishing_turn(api_database, monkeypatch, planner_model):
+    from app.agent import graph as agent_graph
+
+    model = planner_model("get_account_balance")
+    monkeypatch.setattr(streaming, "_model", lambda: model)
+
+    def fail_finish_turn(state):
+        raise RuntimeError("Synthetic disconnect after saving reply")
+
+    async with await _client() as client:
+        login = await client.post("/auth/demo-login", json={"user_id": str(api_database["user_id"])})
+        headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+        msg = {"message": "What is my balance?", "turn_id": str(uuid4())}
+        with monkeypatch.context() as failed_attempt:
+            failed_attempt.setattr(agent_graph, "finish_turn", fail_finish_turn)
+            first = await client.post("/chat/stream", json=msg, headers=headers)
+        assert "event: error" in first.text
+        recovered = await client.post("/chat/stream", json=msg, headers=headers)
+        assert _event_data(recovered.text, "done")["thread_id"] == _event_data(first.text, "thread")["thread_id"]
+        assert recovered.text.count("Your current account balance") == 1
+        assert len(model.turns) == 1
+
+
+async def test_closing_chat_stream_finalizes_upstream():
+    closed = False
+
+    async def events():
+        nonlocal closed
+        try:
+            yield "token", {"text": "Partial reply"}
+            yield "done", {}
+        finally:
+            closed = True
+
+    response = routes._sse_response(events())
+    await anext(response.body_iterator)
+    await response.body_iterator.aclose()
+    assert closed

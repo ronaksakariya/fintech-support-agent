@@ -14,8 +14,8 @@ from app.agent.context import finish_turn
 from app.agent.financials import match_key
 from app.agent.guards import (
     ActionResult,
-    decline_action,
-    execute_action,
+    action_result_text,
+    finalize_confirmation,
     preflight_action,
     record_extra_write_rejections,
     tool_result,
@@ -57,16 +57,6 @@ def _tool_message(call: dict[str, Any], content: str) -> ToolMessage:
 
 def _action_result_message(call: dict[str, Any], result: ActionResult) -> ToolMessage:
     return _tool_message(call, tool_result(result))
-
-
-def _result_text(call: dict, result: ActionResult) -> str:
-    if result.code == "DECLINED":
-        return "Cancelled. No changes were made."
-    if call["name"] == "block_card":
-        return "Your card is now blocked." if result.ok else result.message
-    if result.record_id and result.code in ("APPLIED", "OPEN_COMPLAINT_EXISTS", "OPEN_TICKET_EXISTS"):
-        return f"{result.message} Reference {result.record_id}"
-    return result.message
 
 
 def _target(plan: dict, results: dict) -> dict:
@@ -118,10 +108,10 @@ def _target(plan: dict, results: dict) -> dict:
     return call
 
 
-def build_graph(checkpointer: BaseCheckpointSaver, *, model: BaseChatModel, inline_citations: bool = True):
+def build_graph(checkpointer: BaseCheckpointSaver, *, model: BaseChatModel | None, inline_citations: bool = True):
     """One structured plan with at most one correction before execution. Reads, rendering and confirmed writes are deterministic."""
     planner = model.with_structured_output(planner_schema(), method="json_schema",
-                                           strict=True, include_raw=True)
+                                           strict=True, include_raw=True) if model is not None else None
 
     async def agent(state: AgentState, config: RunnableConfig) -> dict:
         owner = str(_runtime_identity(config)[0])
@@ -129,6 +119,8 @@ def build_graph(checkpointer: BaseCheckpointSaver, *, model: BaseChatModel, inli
             raise ValueError("This conversation belongs to a different account.")
         update = {"owner": owner, "offered_next": False, "confirmation_text": None, "pending_write_call": None,
                   "awaiting_card_choice": False}
+        if planner is None:
+            raise RuntimeError("This graph was opened for checkpoint inspection.")
         try:
             plan = await propose(planner, state)
         except Clarify as exc:
@@ -194,7 +186,7 @@ def build_graph(checkpointer: BaseCheckpointSaver, *, model: BaseChatModel, inli
                     result = ActionResult(False, check.code, check.message, check.record_id)
                     messages.append(_action_result_message(selected, result))
                     update.update(remember_action(selected, result))
-                    parts.append(_result_text(selected, result))
+                    parts.append(action_result_text(selected["name"], result))
         elif plan["writes"]:
             parts.append("No action was taken.")
         if parts:
@@ -218,10 +210,12 @@ def build_graph(checkpointer: BaseCheckpointSaver, *, model: BaseChatModel, inli
                 "confirmation_text": None,
             }
         approved = decision["approved"]
-        action = execute_action if approved else decline_action
-        result = await action(call["name"], call["args"], user_id=user_id, thread_id=thread_id)
+        result = await finalize_confirmation(
+            call["name"], call["args"], user_id=user_id, thread_id=thread_id,
+            confirmation_id=UUID(confirmation_id), approved=approved,
+        )
         update = {
-            "messages": [_action_result_message(call, result), AIMessage(content=_result_text(call, result))],
+            "messages": [_action_result_message(call, result), AIMessage(content=action_result_text(call["name"], result))],
             "pending_write_call": None,
             "confirmation_text": None,
         }

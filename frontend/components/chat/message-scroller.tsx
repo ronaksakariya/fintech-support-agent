@@ -124,7 +124,7 @@ export function MessageScroller({ messages, toolStatus, waitingForFirstToken, st
                     <p className="rounded-xl bg-danger-background px-3 py-2 text-sm text-danger" role="alert">{message.error}</p>
                     {retryKind && (
                       <button className="chat-button border border-border px-3" onClick={() => retryKind === "new-chat" ? onNewChat() : onRetry(message.id, retryKind)} type="button">
-                        {retryKind === "new-chat" ? "New chat" : "Try again"}
+                        {retryKind === "new-chat" ? "New chat" : retryKind === "confirmation-status" ? "Check result" : "Try again"}
                       </button>
                     )}
                   </div>

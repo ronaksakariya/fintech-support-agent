@@ -14,7 +14,7 @@ import { Sheet, SheetClose, SheetContent, SheetDescription, SheetTitle, SheetTri
 import { chatReducer, initialChatState, type RetryKind } from "@/lib/chat-reducer";
 import { maskUserText } from "@/lib/chat-format";
 import { parseSSEStream, retryWaitMessage } from "@/lib/sse";
-import { meResponseSchema, type MeResponse } from "@/lib/schemas";
+import { confirmationStatusSchema, meResponseSchema, type ConfirmationStatus, type MeResponse } from "@/lib/schemas";
 
 function getErrorMessage(response: Response) {
   if (response.status === 403) return "This chat isn’t available to you.";
@@ -80,45 +80,55 @@ export function ChatWorkspace() {
 
   async function readStream(response: Response, controller: AbortController, duringResume = false) {
     if (!response.body) throw new Error("The support service returned an empty stream.");
-    let completed = false;
-    let receivedError = false;
     let confirmationSeen = false;
-    for await (const event of parseSSEStream(response.body)) {
-      if (event.event === "error") {
-        receivedError = true;
-        const stale = event.data.code === "stale_confirmation";
-        dispatch({
-          type: "stream_failed",
-          message: duringResume && !stale ? "We couldn’t confirm the result." : event.data.message,
-          retryKind: stale || event.data.code === "context_limit" ? "new-chat" : duringResume ? "resume" : "message",
-        });
-        if (!duringResume || confirmationSeen) refreshAccount();
-        continue;
+    let threadId = chat.threadId;
+    try {
+      for await (const event of parseSSEStream(response.body)) {
+        if (event.event === "error") {
+          if (!duringResume) {
+            dispatch({
+              type: "stream_failed",
+              message: event.data.message,
+              retryKind: event.data.code === "context_limit" || event.data.code === "confirmation_unknown"
+                ? "new-chat" : "message",
+            });
+          }
+          return false;
+        }
+        if (event.event === "thread") threadId = event.data.thread_id;
+        if (event.event === "confirmation_required") confirmationSeen = true;
+        if (duringResume && event.event === "done" && !event.data.confirmation_status) return false;
+        dispatch({ type: "event", event });
+        if (event.event === "done") return true;
       }
-      if (event.event === "confirmation_required") confirmationSeen = true;
-      dispatch({ type: "event", event });
-      if (event.event === "done") completed = true;
+    } catch {
+      if (controller.signal.aborted) return false;
     }
-    if (!completed && !receivedError && !controller.signal.aborted) {
-      dispatch({
-        type: "stream_failed",
-        message: duringResume ? "We couldn’t confirm the result." : "The reply stopped.",
-        retryKind: duringResume ? "resume" : "message",
-      });
-      if (!duringResume || confirmationSeen) refreshAccount();
+    if (duringResume || controller.signal.aborted) return false;
+    if (confirmationSeen && threadId) {
+      // The customer already received an action prompt. Preserve the card and
+      // let the server validate the ID if the user chooses to respond.
+      dispatch({ type: "event", event: { event: "done", data: { thread_id: threadId } } });
+      return true;
     }
-    return completed;
+    dispatch({
+      type: "stream_failed",
+      message: "The reply stopped. Try again in this chat.",
+      retryKind: "message",
+    });
+    return false;
   }
 
   async function sendMessage(message: string, retryAssistantId?: string) {
     const trimmed = message.trim();
     if (!trimmed || chat.phase !== "idle" || requestLock.current) return;
     const safeMessage = maskUserText(trimmed);
+    const turnId = retryAssistantId ?? crypto.randomUUID();
     requestLock.current = true;
     if (retryAssistantId) {
       dispatch({ type: "retry_turn", assistantId: retryAssistantId });
     } else {
-      dispatch({ type: "start_turn", message: safeMessage, displayMessage: safeMessage });
+      dispatch({ type: "start_turn", message: safeMessage, displayMessage: safeMessage, turnId });
     }
     setDraft("");
     if (composer.current) composer.current.style.height = "auto";
@@ -129,7 +139,7 @@ export function ChatWorkspace() {
       const response = await fetch("/api/chat/stream", {
         method: "POST",
         headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
-        body: JSON.stringify({ thread_id: chat.threadId ?? undefined, message: safeMessage }),
+        body: JSON.stringify({ thread_id: chat.threadId ?? undefined, turn_id: turnId, message: safeMessage }),
         signal: controller.signal,
       });
       if (response.status === 401) {
@@ -168,8 +178,8 @@ export function ChatWorkspace() {
       startNewChat();
       return;
     }
-    if (retryKind === "resume") {
-      if (chat.resumeDecision !== null) void resumeConfirmation(chat.resumeDecision, true);
+    if (retryKind === "confirmation-status") {
+      void checkFailedConfirmation(assistantId);
       return;
     }
     const message = chat.messages.find((item) => item.id === assistantId)?.requestText;
@@ -187,38 +197,71 @@ export function ChatWorkspace() {
     if (composer.current) composer.current.style.height = "auto";
   }
 
-  async function resumeConfirmation(approved: boolean, retry = false) {
-    const confirmation = chat.confirmation;
-    const waiting = chat.phase === "awaiting_confirmation" && confirmation?.status === "waiting";
-    const retrying = retry && chat.phase === "idle" && confirmation?.status === "failed" && chat.resumeDecision === approved;
-    if (!confirmation || (!waiting && !retrying) || !chat.threadId || requestLock.current) return;
-    requestLock.current = true;
-    dispatch({ type: "begin_resume", approved });
-    const controller = new AbortController();
-    abortController.current = controller;
+  async function checkConfirmation(threadId: string, confirmationId: string, signal: AbortSignal) {
+    let result: ConfirmationStatus = { status: "unknown" };
     try {
-      const response = await fetch("/api/chat/resume", {
+      const response = await fetch("/api/chat/confirmation-status", {
         method: "POST",
-        headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
-        body: JSON.stringify({ thread_id: chat.threadId, confirmation_id: confirmation.confirmation_id, approved }),
-        signal: controller.signal,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ thread_id: threadId, confirmation_id: confirmationId }),
+        signal,
       });
       if (response.status === 401) {
         router.replace("/?session=expired");
         return;
       }
-      if (!response.ok) {
-        dispatch({ type: "stream_failed", message: "We couldn’t confirm the result.", retryKind: "resume" });
-        return;
+      if (response.ok) {
+        const parsed = confirmationStatusSchema.safeParse(await response.json());
+        if (parsed.success) result = parsed.data;
       }
-      await readStream(response, controller, true);
     } catch {
-      if (!controller.signal.aborted) {
-        dispatch({
-          type: "stream_failed",
-          message: "We couldn’t confirm the result.",
-          retryKind: "resume",
+      // With no verified outcome, the UI only offers another status check.
+    }
+    if (!signal.aborted) dispatch({ type: "confirmation_checked", result });
+  }
+
+  async function checkFailedConfirmation(assistantId: string) {
+    if (!chat.threadId || chat.confirmation?.status !== "failed" || requestLock.current) return;
+    requestLock.current = true;
+    dispatch({ type: "begin_confirmation_check", assistantId });
+    const controller = new AbortController();
+    abortController.current = controller;
+    try {
+      await checkConfirmation(chat.threadId, chat.confirmation.confirmation_id, controller.signal);
+    } finally {
+      refreshAccount();
+      requestLock.current = false;
+      if (abortController.current === controller) abortController.current = null;
+    }
+  }
+
+  async function resumeConfirmation(approved: boolean) {
+    const confirmation = chat.confirmation;
+    if (chat.phase !== "awaiting_confirmation" || confirmation?.status !== "waiting"
+        || !chat.threadId || requestLock.current) return;
+    requestLock.current = true;
+    dispatch({ type: "begin_resume" });
+    const controller = new AbortController();
+    abortController.current = controller;
+    try {
+      let completed = false;
+      try {
+        const response = await fetch("/api/chat/resume", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
+          body: JSON.stringify({ thread_id: chat.threadId, confirmation_id: confirmation.confirmation_id, approved }),
+          signal: controller.signal,
         });
+        if (response.status === 401) {
+          router.replace("/?session=expired");
+          return;
+        }
+        if (response.ok) completed = await readStream(response, controller, true);
+      } catch {
+        // A lost connection can happen after the action was saved.
+      }
+      if (!completed && !controller.signal.aborted) {
+        await checkConfirmation(chat.threadId, confirmation.confirmation_id, controller.signal);
       }
     } finally {
       refreshAccount();

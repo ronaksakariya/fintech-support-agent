@@ -131,11 +131,11 @@ describe("chat streaming", () => {
         },
       },
     });
-    state = chatReducer(state, { type: "begin_resume", approved: true });
+    state = chatReducer(state, { type: "begin_resume" });
     state = chatReducer(state, {
       type: "stream_failed",
       message: "We couldn’t confirm the result.",
-      retryKind: "resume",
+      retryKind: "confirmation-status",
     });
 
     expect(state.confirmation?.status).toBe("failed");
@@ -163,6 +163,7 @@ describe("chat streaming", () => {
     expect(stoppedReply?.retryKind).toBe("message");
 
     state = chatReducer(state, { type: "retry_turn", assistantId: assistantId! });
+    expect(state.activeAssistantId).toBe(assistantId);
     expect(state.messages.filter((message) => message.role === "user")).toHaveLength(1);
     expect(state.messages[0]?.id).toBe(userMessageId);
     expect(state.messages.at(-1)?.role).toBe("assistant");
@@ -170,7 +171,7 @@ describe("chat streaming", () => {
     expect(state.phase).toBe("streaming");
   });
 
-  it("retries a failed confirmation step without adding a user message", () => {
+  it("checks a failed confirmation result without adding a user message", () => {
     let state = chatReducer(initialChatState, {
       type: "start_turn",
       message: "Block my card",
@@ -192,23 +193,26 @@ describe("chat streaming", () => {
       type: "event",
       event: { event: "done", data: { thread_id: "user:thread" } },
     });
-    state = chatReducer(state, { type: "begin_resume", approved: true });
+    state = chatReducer(state, { type: "begin_resume" });
     const failedAssistant = state.activeAssistantId;
     state = chatReducer(state, {
       type: "stream_failed",
       message: "We couldn’t confirm the result.",
-      retryKind: "resume",
+      retryKind: "confirmation-status",
     });
     if (!failedAssistant) throw new Error("Expected a confirmation response message.");
     const userCountBeforeRetry = state.messages.filter((message) => message.role === "user").length;
-    expect(state.resumeDecision).toBe(true);
 
-    state = chatReducer(state, { type: "begin_resume", approved: true });
+    state = chatReducer(state, { type: "begin_confirmation_check", assistantId: failedAssistant });
     expect(state.messages.filter((message) => message.role === "user")).toHaveLength(userCountBeforeRetry);
     expect(state.threadId).toBe("user:thread");
-    expect(state.resumeDecision).toBe(true);
     expect(state.phase).toBe("resuming");
-    expect(state.activeAssistantId).not.toBe(failedAssistant);
+    expect(state.activeAssistantId).toBe(failedAssistant);
+    state = chatReducer(state, { type: "confirmation_checked", result: {
+      status: "declined", message: "Cancelled. No changes were made.",
+    } });
+    expect(state.confirmation?.status).toBe("cancelled");
+    expect(state.messages.at(-1)?.text).toBe("Cancelled. No changes were made.");
   });
 
   it("masks card-number runs before adding user text to the transcript", () => {

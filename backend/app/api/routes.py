@@ -1,4 +1,5 @@
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator, AsyncIterator
+from contextlib import aclosing
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -13,6 +14,8 @@ from app.api.rate_limit import enforce_chat_rate_limit
 from app.api.schemas import (
     CardResponse,
     ChatRequest,
+    ConfirmationRequest,
+    ConfirmationStatus,
     DemoLoginRequest,
     DemoUser,
     MeResponse,
@@ -21,7 +24,7 @@ from app.api.schemas import (
     TransactionResponse,
 )
 from app.api.security import get_current_user
-from app.api.streaming import encode_sse, stream_agent_events
+from app.api.streaming import encode_sse, get_confirmation_status, stream_agent_events
 from app.config import settings
 from app.demo_bank import PROFILES, TEMPLATES
 from app.models import User
@@ -42,10 +45,11 @@ def _thread_for_user(user_id: UUID, thread_id: str | None) -> str:
     return thread_id
 
 
-def _sse_response(events: AsyncIterator[tuple[str, object]]) -> StreamingResponse:
+def _sse_response(events: AsyncGenerator[tuple[str, object], None]) -> StreamingResponse:
     async def body() -> AsyncIterator[bytes]:
-        async for event, data in events:
-            yield encode_sse(event, data)
+        async with aclosing(events):
+            async for event, data in events:
+                yield encode_sse(event, data)
 
     return StreamingResponse(
         body(),
@@ -126,9 +130,11 @@ async def chat_stream(
             status_code=status.HTTP_413_CONTENT_TOO_LARGE,
             detail=f"Messages must be at most {settings.api_message_max_chars} characters.",
         )
-    thread_id = _thread_for_user(user.id, request.thread_id)
+    # A first reply may disconnect before the browser receives its thread ID.
+    initial_thread = f"{user.id}:{request.turn_id}" if request.turn_id else None
+    thread_id = _thread_for_user(user.id, request.thread_id or initial_thread)
     return _sse_response(
-        stream_agent_events(user_id=user.id, thread_id=thread_id, message=request.message)
+        stream_agent_events(user_id=user.id, thread_id=thread_id, message=request.message, turn_id=request.turn_id)
     )
 
 
@@ -146,3 +152,14 @@ async def chat_resume(
         stream_agent_events(user_id=user.id, thread_id=thread_id, approved=request.approved,
                             confirmation_id=request.confirmation_id)
     )
+
+
+@router.post(
+    "/chat/confirmation-status",
+    response_model=ConfirmationStatus,
+    tags=["chat"],
+    dependencies=[Depends(enforce_chat_rate_limit)],
+)
+async def chat_confirmation_status(request: ConfirmationRequest, user: User = Depends(get_current_user)):
+    thread_id = _thread_for_user(user.id, request.thread_id)
+    return await get_confirmation_status(user_id=user.id, thread_id=thread_id, confirmation_id=request.confirmation_id)

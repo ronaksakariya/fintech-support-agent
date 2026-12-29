@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { accountFixture, demoUser, fulfillSse, installPickerMocks, signIn } from "./fixtures";
 
 const threadId = `${demoUser.id}:9d63cb1d-225f-4f9b-9757-cf00937926c1`;
@@ -149,29 +149,90 @@ test("shows access denied and honors the 429 Retry-After duration", async ({ pag
   await expect(page.getByText(/Wait 42 seconds and try again\./)).toBeVisible();
 });
 
-test("does not resend a failed confirmation resume and reloads account data", async ({ page }) => {
-  let resumeCalls = 0;
-  await signIn(page, () => accountFixture({ status: resumeCalls ? "blocked" : "active" }));
+const recoveryId = "b732fbb8-ca4b-4916-a154-0d406376cda9";
+
+async function mockBlockPrompt(page: Page) {
   await page.route("**/api/chat/stream", (route) => fulfillSse(route, [
     ["confirmation_required", {
-      confirmation_id: "b732fbb8-ca4b-4916-a154-0d406376cda9",
-      action: "block_card",
+      confirmation_id: recoveryId, action: "block_card",
       confirmation: "Block your Visa card ending 1234?",
       args: { card_id: "e12cdb4b-2780-4a74-bae5-a61cb1d722b4" },
     }],
     ["done", { thread_id: threadId }],
   ]));
-  await page.route("**/api/chat/resume", async (route) => {
-    resumeCalls += 1;
-    await route.fulfill({ status: 503, json: { error: "unavailable" } });
-  });
-
   await page.getByRole("button", { name: "Block my card" }).click();
-  await expect(page.getByText("Active", { exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Action confirmation" })).toBeVisible();
+}
+
+test("recovers a saved action when its reply is lost, without resending approval", async ({ page }) => {
+  let resumes = 0;
+  await signIn(page, () => accountFixture({ status: resumes ? "blocked" : "active" }));
+  await page.route("**/api/chat/resume", async (route) => {
+    resumes += 1;
+    await route.abort("failed");
+  });
+  await page.route("**/api/chat/confirmation-status", async (route) => {
+    expect(route.request().postDataJSON()).toEqual({ thread_id: threadId, confirmation_id: recoveryId });
+    await route.fulfill({ json: { status: "applied", message: "Your card is now blocked." } });
+  });
+  await mockBlockPrompt(page);
   await page.getByRole("button", { name: "Block card" }).click();
-  await expect(page.getByRole("region", { name: "Support chat" }).getByRole("alert")).toContainText("We couldn’t confirm the result.");
+  await expect(page.getByText("Your card is now blocked.")).toBeVisible();
   await expect(page.getByText("Blocked", { exact: true })).toBeVisible();
-  expect(resumeCalls).toBe(1);
+  expect(resumes).toBe(1);
+});
+
+test("checks an uncertain outcome and offers a pending action for explicit approval again", async ({ page }) => {
+  await signIn(page);
+  let resumes = 0;
+  let checks = 0;
+  await page.route("**/api/chat/resume", async (route) => {
+    resumes += 1;
+    if (resumes === 1) await route.fulfill({ status: 503, json: { error: "unavailable" } });
+    else await fulfillSse(route, [
+      ["token", { text: "Your card is now blocked." }],
+      ["done", { thread_id: threadId, confirmation_status: "applied" }],
+    ]);
+  });
+  await page.route("**/api/chat/confirmation-status", async (route) => {
+    checks += 1;
+    await route.fulfill({ json: { status: checks === 1 ? "processing" : "pending" } });
+  });
+  await mockBlockPrompt(page);
+  await page.getByRole("button", { name: "Block card" }).click();
+  await expect(page.getByText(/confirmation is still processing/i)).toBeVisible();
+  expect(resumes).toBe(1);
+  await page.getByRole("button", { name: "Check result" }).click();
+  await expect(page.getByText("This action is still awaiting confirmation.")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Action confirmation" })).toBeVisible();
+  expect(resumes).toBe(1);
+  await page.getByRole("button", { name: "Block card" }).click();
+  await expect(page.getByText("Your card is now blocked.")).toBeVisible();
+  expect(resumes).toBe(2);
+});
+
+test("retries an interrupted first reply in the same thread and replaces its partial text", async ({ page }) => {
+  await signIn(page);
+  let turnId: string | undefined;
+  await page.route("**/api/chat/stream", async (route) => {
+    const sent = route.request().postDataJSON();
+    if (!turnId) {
+      expect(sent.turn_id).toBeTruthy();
+      turnId = sent.turn_id;
+      await fulfillSse(route, [["thread", { thread_id: threadId }], ["token", { text: "Partial reply" }]]);
+    } else {
+      expect(sent).toEqual({ thread_id: threadId, turn_id: turnId, message: "Show my balance" });
+      await fulfillSse(route, [["token", { text: "Recovered balance" }], ["done", { thread_id: threadId }]]);
+    }
+  });
+  const composer = page.getByRole("textbox", { name: "Message support" });
+  await composer.fill("Show my balance");
+  await composer.press("Enter");
+  await expect(page.getByText("Partial reply")).toBeVisible();
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByText("Recovered balance")).toBeVisible();
+  await expect(page.getByText("Show my balance", { exact: true })).toHaveCount(1);
+  await expect(page.getByText("Partial reply")).toHaveCount(0);
 });
 
 test("shows backend-down state when the stream connection fails", async ({ page }) => {

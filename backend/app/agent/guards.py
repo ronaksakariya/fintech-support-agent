@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.agent.privacy import mask_sensitive_text
 from app.agent.replies import money
 from app.db import SessionLocal
-from app.models import AuditLog, Card, Complaint, Ticket, Transaction
+from app.models import AuditLog, Card, Complaint, ConfirmationReceipt, Ticket, Transaction
 
 MAX_REASON_LENGTH = 500
 NOT_FOUND_MESSAGE = "That record was not found for this account."
@@ -374,28 +374,97 @@ async def find_open_ticket(*, user_id: UUID, thread_id: str) -> Ticket | None:
         )
 
 
+async def _apply_decline(
+    session: AsyncSession, action: str, args: dict[str, Any], *, user_id: UUID, thread_id: str
+) -> ActionResult:
+    await _audit(session, user_id=user_id, thread_id=thread_id, action=action, args=args, result="DECLINED")
+    return ActionResult(False, "DECLINED", "The customer declined this action.")
+
+
 async def decline_action(
     action: str, args: dict[str, Any], *, user_id: UUID, thread_id: str
 ) -> ActionResult:
     async with SessionLocal() as session:
         async with session.begin():
-            await _audit(
-                session,
-                user_id=user_id,
-                thread_id=thread_id,
-                action=action,
-                args=args,
-                result="DECLINED",
-            )
-    return ActionResult(False, "DECLINED", "The customer declined this action.")
+            return await _apply_decline(session, action, args, user_id=user_id, thread_id=thread_id)
+
+
+def _receipt_query(*, confirmation_id: UUID, user_id: UUID, thread_id: str):
+    return select(ConfirmationReceipt).where(
+        ConfirmationReceipt.id == confirmation_id, ConfirmationReceipt.user_id == user_id,
+        ConfirmationReceipt.thread_id == thread_id,
+    )
+
+
+async def confirmation_receipt(*, confirmation_id: UUID, user_id: UUID, thread_id: str) -> ConfirmationReceipt | None:
+    async with SessionLocal() as session:
+        return await session.scalar(_receipt_query(
+            confirmation_id=confirmation_id, user_id=user_id, thread_id=thread_id))
+
+
+def receipt_result(receipt: ConfirmationReceipt) -> ActionResult:
+    data = receipt.outcome
+    return ActionResult(data["ok"], data["code"], data["message"], _parse_id(data["record_id"]))
+
+
+def action_result_text(action: str, result: ActionResult) -> str:
+    if result.code == "DECLINED":
+        return "Cancelled. No changes were made."
+    if action == "block_card":
+        return "Your card is now blocked." if result.ok else result.message
+    if result.record_id and result.code in ("APPLIED", "OPEN_COMPLAINT_EXISTS", "OPEN_TICKET_EXISTS"):
+        return f"{result.message} Reference {result.record_id}"
+    return result.message
+
+
+async def finalize_confirmation(
+    action: str, args: dict[str, Any], *, user_id: UUID, thread_id: str, confirmation_id: UUID, approved: bool,
+) -> ActionResult:
+    """Persist the outcome and its account effects in the same transaction."""
+    scope = dict(confirmation_id=confirmation_id, user_id=user_id, thread_id=thread_id)
+    try:
+        async with SessionLocal() as session:
+            async with session.begin():
+                if saved := await session.scalar(_receipt_query(**scope)):
+                    return receipt_result(saved)
+                if approved:
+                    # Keep the existing ticket conflict handling if two independent
+                    # confirmations try to create an open ticket in the same thread.
+                    try:
+                        async with session.begin_nested():
+                            result = await _apply_action(session, action=action, args=args,
+                                                         user_id=user_id, thread_id=thread_id)
+                    except IntegrityError:
+                        if action != "create_ticket":
+                            raise
+                        check = await _inspect_action(session, action=action, args=args,
+                                                      user_id=user_id, thread_id=thread_id, lock=True)
+                        if check.code != "OPEN_TICKET_EXISTS":
+                            raise
+                        result = ActionResult(False, check.code, check.message, check.record_id)
+                        await _audit(session, user_id=user_id, thread_id=thread_id,
+                                     action=action, args=args, result=result.code)
+                else:
+                    result = await _apply_decline(session, action, args, user_id=user_id, thread_id=thread_id)
+                session.add(ConfirmationReceipt(id=confirmation_id, user_id=user_id, thread_id=thread_id,
+                                                action=action, approved=approved, outcome=_result_data(result)))
+        return result
+    except IntegrityError:
+        # A concurrent replay can lose the unique ID race. Its transaction
+        # rolled back, including any changes to the account and audit log.
+        if saved := await confirmation_receipt(**scope):
+            return receipt_result(saved)
+        raise
+
+
+def _result_data(result: ActionResult) -> dict[str, Any]:
+    return {
+        "ok": result.ok,
+        "code": result.code,
+        "message": result.message,
+        "record_id": str(result.record_id) if result.record_id else None,
+    }
 
 
 def tool_result(result: ActionResult) -> str:
-    return json.dumps(
-        {
-            "ok": result.ok,
-            "code": result.code,
-            "message": result.message,
-            "record_id": str(result.record_id) if result.record_id else None,
-        }
-    )
+    return json.dumps(_result_data(result))

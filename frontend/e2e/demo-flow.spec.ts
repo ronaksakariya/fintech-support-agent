@@ -53,7 +53,7 @@ test("requires a click before resume approval and refreshes card status from /me
     if (decision) cardStatus = "blocked";
     await fulfillSse(route, [
       ["token", { text: decision ? "Your card is now blocked." : "The request was cancelled." }],
-      ["done", { thread_id: threadId }],
+      ["done", { thread_id: threadId, confirmation_status: decision ? "applied" : "declined" }],
     ]);
   });
 

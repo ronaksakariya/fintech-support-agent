@@ -133,6 +133,17 @@ class AuditLog(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
 
 
+class ConfirmationReceipt(Base):
+    __tablename__ = "confirmation_receipts"
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
+    user_id: Mapped[UUID] = mapped_column(Uuid, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    thread_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    action: Mapped[str] = mapped_column(String(64), nullable=False)
+    approved: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    outcome: Mapped[dict] = mapped_column(JSON, nullable=False)
+
+
 class PolicyDocument(Base):
     __tablename__ = "policy_documents"
     __table_args__ = (UniqueConstraint("slug", "version", name="uq_policy_documents_slug_version"),)

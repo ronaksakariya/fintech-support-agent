@@ -81,6 +81,11 @@ Full spec: docs/implementation-plan.md. Read the relevant sections before starti
 - With both database URLs pointing at a migrated disposable database, run `uv run --env-file .env pytest tests/test_investigation.py -q` from `backend/`.
 - With a seeded test API running and policies ingested, run `DEMOPAY_LIVE=1 npm run test:e2e -- investigation-live.spec.ts --workers=1` from `frontend/` for the live browser replay. It uses Groq quota and creates a complaint for an isolated demo visitor.
 
+## Phase 4 failure recovery
+- From `backend/`, run `uv run alembic upgrade head` before using chat against an existing database. The migration adds confirmation receipts and needs no reseed.
+- Point both database URLs at a migrated, seeded disposable PostgreSQL database. Run `uv run --env-file .env pytest -m "not model_download and not live_groq" -q` from `backend/` for the API, provider and earlier phase regressions.
+- Run the Spec 6 frontend checks. `frontend/e2e/states.spec.ts` simulates a lost reply, a saved approval whose response was lost, and a pending approval that requires a new click.
+
 ## Phase 3 guardrails
 - Write confirmations require the ID shown in the pending confirmation and an explicit approve or cancel decision. Use a new chat for a confirmation that predates this version.
 - From `backend/`, run `uv run --env-file .env pytest tests/test_guardrails.py tests/test_agent_safe_actions.py tests/test_api.py tests/test_investigation.py -q` with both database URLs set to the same migrated disposable database.

@@ -55,14 +55,23 @@ export const meResponseSchema = z.object({
 
 export const chatStreamRequestSchema = z.object({
   thread_id: z.string().min(1).max(128).optional(),
+  turn_id: z.string().uuid().optional(),
   message: z.string().min(1).max(4000),
 });
 
-export const chatResumeRequestSchema = z.object({
+export const chatConfirmationRequestSchema = z.object({
   thread_id: z.string().min(1).max(128),
   confirmation_id: z.string().uuid(),
-  approved: z.boolean(),
 });
+export const chatResumeRequestSchema = chatConfirmationRequestSchema.extend({ approved: z.boolean() });
+
+const savedConfirmationStatus = z.enum(["applied", "declined", "not_applied"]);
+
+export const confirmationStatusSchema = z.discriminatedUnion("status", [
+  z.object({ status: savedConfirmationStatus, message: z.string().min(1) }),
+  z.object({ status: z.enum(["pending", "processing", "unknown"]), message: z.null().optional() }),
+]);
+export type ConfirmationStatus = z.infer<typeof confirmationStatusSchema>;
 
 const sourceSchema = z.object({
   document_title: z.string(),
@@ -82,7 +91,11 @@ export const chatEventSchema = z.discriminatedUnion("event", [
   z.object({ event: z.literal("sources"), data: z.object({ items: z.array(sourceSchema) }) }),
   z.object({ event: z.literal("tool_status"), data: z.object({ status: z.string() }) }),
   z.object({ event: z.literal("confirmation_required"), data: confirmationSchema }),
-  z.object({ event: z.literal("done"), data: z.object({ thread_id: z.string().min(1).max(128) }) }),
+  z.object({ event: z.literal("thread"), data: z.object({ thread_id: z.string().min(1).max(128) }) }),
+  z.object({ event: z.literal("done"), data: z.object({
+    thread_id: z.string().min(1).max(128),
+    confirmation_status: savedConfirmationStatus.optional(),
+  }) }),
   z.object({ event: z.literal("error"), data: z.object({ message: z.string(), code: z.string().optional() }) }),
 ]);
 

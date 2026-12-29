@@ -104,7 +104,7 @@ async def test_timeout_does_not_replay_action_or_expose_error(planner_model):
     graph = build_graph(InMemorySaver(), model=model)
     with pytest.raises(provider.ModelUnavailable) as raised:
         await graph.ainvoke({"messages": [HumanMessage(content="Create a ticket")]}, config())
-    assert raised.value.code == "connection" and len(model.turns) == 1
+    assert raised.value.code == "timeout" and len(model.turns) == 1
     assert "example.test" not in str(raised.value)
 
 

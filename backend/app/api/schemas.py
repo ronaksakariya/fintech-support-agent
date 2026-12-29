@@ -1,3 +1,4 @@
+from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, Field, StrictBool
@@ -54,10 +55,19 @@ class MeResponse(BaseModel):
 
 class ChatRequest(BaseModel):
     thread_id: str | None = None
+    turn_id: UUID | None = None
     message: str = Field(min_length=1)
 
 
-class ResumeRequest(BaseModel):
+class ConfirmationRequest(BaseModel):
     thread_id: str
     confirmation_id: UUID
+
+
+class ResumeRequest(ConfirmationRequest):
     approved: StrictBool
+
+
+class ConfirmationStatus(BaseModel):
+    status: Literal["pending", "processing", "unknown", "applied", "declined", "not_applied"]
+    message: str | None = None

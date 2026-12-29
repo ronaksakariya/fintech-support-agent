@@ -79,6 +79,8 @@ async def request_plan(planner, messages, budget: RetryBudget):
             budget.retries += 1
             writer({"status": "Retrying your question"})
             continue
+        except groq.APITimeoutError as exc:
+            raise ModelUnavailable("timeout", "The AI took too long to reply. Try again in this chat.") from exc
         except groq.APIConnectionError as exc:
             raise ModelUnavailable("connection", "The AI service did not respond. Please retry.") from exc
         usage = getattr(result["raw"], "usage_metadata", None)

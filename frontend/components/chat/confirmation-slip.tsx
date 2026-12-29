@@ -14,6 +14,7 @@ function statusCopy(status: SlipStatus) {
   if (status === "sending") return "Sending your decision…";
   if (status === "approved") return "You approved this request.";
   if (status === "cancelled") return "Request cancelled.";
+  if (status === "not_applied") return "Request not applied.";
   if (status === "failed") return "We couldn’t confirm the result.";
   return "Needs your confirmation";
 }
@@ -28,7 +29,7 @@ export function ConfirmationSlip({
   onDecision: (approved: boolean) => void;
 }) {
   if (confirmation.status !== "waiting") {
-    const Icon = { cancelled: X, failed: AlertCircle, approved: Check, sending: LoaderCircle }[confirmation.status];
+    const Icon = { cancelled: X, failed: AlertCircle, not_applied: AlertCircle, approved: Check, sending: LoaderCircle }[confirmation.status];
     return (
       <div className={`chat-enter flex w-fit flex-wrap items-center gap-2 rounded-xl border border-border bg-card px-3 py-2 text-sm text-muted-foreground ${confirmation.status === "failed" ? "border-danger text-danger" : ""}`} role="status">
         <Icon className={confirmation.status === "sending" ? "motion-safe:animate-spin" : ""} aria-hidden="true" size={16} />
