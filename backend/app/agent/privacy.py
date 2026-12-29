@@ -11,11 +11,12 @@ def hide_references(text: str) -> str:
     return RECORD_ID.sub("[reference]", PAYMENT_CODE.sub("[payment reference]", text))
 
 
-_CARD_NUMBER = re.compile(r"(?<!\d)(?:\d[ -]?){13,19}(?!\d)")
-_OTP = re.compile(r"\b(?:otp|one[- ]time password)\s*(?:(?:is|:|=)\s*)?\d{4,8}\b", re.I)
-_PIN = re.compile(r"\b(pin|cvv|cvc)\s*(?:(?:is|:|=)\s*)?\d{3,8}\b", re.I)
-_PASSWORD = re.compile(r"\bpassword\s*(?:is\b|:|=)\s*\S+", re.I)
-
+_CARD_NUMBER = re.compile(r"(?<!\d)(?:\d[ \t\u00a0-]?){12,18}\d(?!\d)")
+_VALUE_SEPARATOR = r"\s*(?:(?:is\b\s*[:=]?|[:=])\s*)?"
+_OTP = re.compile(r"\b(?:otp|verification code|one[- ]time (?:password|passcode))"
+                  + _VALUE_SEPARATOR + r"\d{4,8}\b", re.I)
+_PIN = re.compile(r"\b(pin|cvv|cvc)" + _VALUE_SEPARATOR + r"\d{3,8}\b", re.I)
+_PASSWORD = re.compile(r"\bpassword\s*(?:is\b\s*[:=]?|[:=])\s*\S+", re.I)
 
 def mask_sensitive_text(message: str) -> str:
     message = _OTP.sub("OTP [REDACTED]", message)

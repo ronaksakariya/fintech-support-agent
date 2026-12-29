@@ -27,5 +27,6 @@ class AgentState(MessagesState):
     ticket_transaction_id: str | None
     last_action: dict[str, str] | None
     cards: list[dict[str, str]]
+    awaiting_card_choice: bool
     recent_turns: list[dict[str, str]]
     summary: list[str]

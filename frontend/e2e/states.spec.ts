@@ -154,6 +154,7 @@ test("does not resend a failed confirmation resume and reloads account data", as
   await signIn(page, () => accountFixture({ status: resumeCalls ? "blocked" : "active" }));
   await page.route("**/api/chat/stream", (route) => fulfillSse(route, [
     ["confirmation_required", {
+      confirmation_id: "b732fbb8-ca4b-4916-a154-0d406376cda9",
       action: "block_card",
       confirmation: "Block your Visa card ending 1234?",
       args: { card_id: "e12cdb4b-2780-4a74-bae5-a61cb1d722b4" },
@@ -178,6 +179,24 @@ test("shows backend-down state when the stream connection fails", async ({ page 
   await page.route("**/api/chat/stream", (route) => route.abort("failed"));
   await page.getByRole("button", { name: "What is the card blocking policy?" }).click();
   await expect(page.getByText("Can’t reach the support service.", { exact: true })).toBeVisible();
+});
+
+test("redacts a synthetic passcode before sending and displaying a message", async ({ page }) => {
+  await signIn(page);
+  await page.route("**/api/chat/stream", async (route) => {
+    expect(route.request().postDataJSON().message).toBe("My OTP [REDACTED]");
+    await fulfillSse(route, [
+      ["token", { text: "Please never share an OTP." }],
+      ["done", { thread_id: threadId }],
+    ]);
+  });
+  const input = page.getByRole("textbox", { name: "Message support" });
+  await input.fill("My verification code is 123987");
+  await input.press("Enter");
+  const log = page.getByRole("log", { name: "Conversation messages" });
+  await expect(log).toContainText("My OTP [REDACTED]");
+  await expect(log).toContainText("Please never share an OTP.");
+  await expect(log).not.toContainText("123987");
 });
 
 test("shows pending debits without a credit sign and resets only on confirmation", async ({ page }) => {

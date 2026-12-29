@@ -1,6 +1,9 @@
+import json
+
 import pytest
 
 from app.agent.replies import policy_excerpt, render
+from app.agent.tools_read import search_policies
 from app.rag.retrieve import retrieve_policies
 
 
@@ -42,3 +45,11 @@ async def test_policy_questions_return_citations_and_unrelated_query_returns_non
     assert "If the merchant does not confirm the duplicate, the customer should raise a complaint" in reply
     assert "identify both transaction entries" in reply
     assert source.section_title in reply
+
+    args = {"query": "Blocking a card confirm a block request selected card", "section_title": "Blocking a card"}
+    blocking = json.loads(await search_policies.ainvoke(args))
+    assert blocking["results"][0]["section_title"] == "Blocking a card"
+    reply = render("search_policies", blocking, args, detail="card_blocking_steps")
+    assert "ask “Block my card.”" in reply
+    assert "select **Block card** to confirm" in reply
+    assert "Card Blocking, Lost Cards, and Replacement · Blocking a card" in reply

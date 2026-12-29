@@ -259,7 +259,9 @@ async def test_graph_confirms_only_first_write_call(action_database, planner_mod
     )
     assert paused["__interrupt__"][0].value["confirmation"] == "Block your Visa card ending 4242?"
 
-    completed = await graph.ainvoke(Command(resume={"approved": True}), config=config)
+    pending = paused["__interrupt__"][0].value
+    completed = await graph.ainvoke(
+        Command(resume={"confirmation_id": pending["confirmation_id"], "approved": True}), config=config)
     assert completed["messages"][-1].content == "Your card is now blocked."
     async with action_database["factory"]() as session:
         card = await session.get(Card, card_id)

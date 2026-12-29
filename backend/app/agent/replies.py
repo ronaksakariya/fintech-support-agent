@@ -230,6 +230,13 @@ def render(name: str, data: dict, args: dict, *, detail=None, inline_citations: 
             excerpt = source["content"].strip()
         else:
             excerpt = policy_excerpt(source["content"], args["query"])
+        if detail == "card_blocking_steps":
+            excerpt = (
+                '1. In chat, ask “Block my card.”\n'
+                '2. If you have multiple cards, choose one using its last four digits.\n'
+                '3. Review the selected card and select **Block card** to confirm.\n\n'
+                f"{excerpt}"
+            )
         if not inline_citations:
             return excerpt
         return f"{excerpt}\n\n*{source['document_title']} · {source['section_title']}*"

@@ -61,8 +61,12 @@ async def request_plan(planner, messages, budget: RetryBudget):
                 error = exc.body if isinstance(exc.body, dict) else {}
                 if isinstance(error.get("error"), dict):
                     error = error["error"]
-                log.warning("planner_request_failed status=%d schema_validation=%s",
-                            exc.status_code, error.get("code") == "json_validate_failed")
+                if exc.status_code == 400 and error.get("code") == "json_validate_failed":
+                    # The planner already allows one schema repair. Never reuse
+                    # the rejected generation or its proposed action.
+                    log.warning("planner_provider_rejected_schema")
+                    return None
+                log.warning("planner_request_failed status=%d", exc.status_code)
                 raise ModelUnavailable("provider", "The AI service could not process that question. Please retry.") from exc
             delay = retry_delay(exc.response.headers.get("retry-after"), 2 ** (budget.retries + 1))
             if budget.retries >= 2 or budget.waited + delay > 60:

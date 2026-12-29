@@ -86,10 +86,11 @@ export function ChatWorkspace() {
     for await (const event of parseSSEStream(response.body)) {
       if (event.event === "error") {
         receivedError = true;
+        const stale = event.data.code === "stale_confirmation";
         dispatch({
           type: "stream_failed",
-          message: duringResume ? "We couldn’t confirm the result." : event.data.message,
-          retryKind: duringResume ? "resume" : event.data.code === "context_limit" ? "new-chat" : "message",
+          message: duringResume && !stale ? "We couldn’t confirm the result." : event.data.message,
+          retryKind: stale || event.data.code === "context_limit" ? "new-chat" : duringResume ? "resume" : "message",
         });
         if (!duringResume || confirmationSeen) refreshAccount();
         continue;
@@ -112,11 +113,12 @@ export function ChatWorkspace() {
   async function sendMessage(message: string, retryAssistantId?: string) {
     const trimmed = message.trim();
     if (!trimmed || chat.phase !== "idle" || requestLock.current) return;
+    const safeMessage = maskUserText(trimmed);
     requestLock.current = true;
     if (retryAssistantId) {
       dispatch({ type: "retry_turn", assistantId: retryAssistantId });
     } else {
-      dispatch({ type: "start_turn", message: trimmed, displayMessage: maskUserText(trimmed) });
+      dispatch({ type: "start_turn", message: safeMessage, displayMessage: safeMessage });
     }
     setDraft("");
     if (composer.current) composer.current.style.height = "auto";
@@ -127,7 +129,7 @@ export function ChatWorkspace() {
       const response = await fetch("/api/chat/stream", {
         method: "POST",
         headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
-        body: JSON.stringify({ thread_id: chat.threadId ?? undefined, message: trimmed }),
+        body: JSON.stringify({ thread_id: chat.threadId ?? undefined, message: safeMessage }),
         signal: controller.signal,
       });
       if (response.status === 401) {
@@ -186,9 +188,10 @@ export function ChatWorkspace() {
   }
 
   async function resumeConfirmation(approved: boolean, retry = false) {
-    const waiting = chat.phase === "awaiting_confirmation" && chat.confirmation?.status === "waiting";
-    const retrying = retry && chat.phase === "idle" && chat.confirmation?.status === "failed" && chat.resumeDecision === approved;
-    if ((!waiting && !retrying) || !chat.threadId || requestLock.current) return;
+    const confirmation = chat.confirmation;
+    const waiting = chat.phase === "awaiting_confirmation" && confirmation?.status === "waiting";
+    const retrying = retry && chat.phase === "idle" && confirmation?.status === "failed" && chat.resumeDecision === approved;
+    if (!confirmation || (!waiting && !retrying) || !chat.threadId || requestLock.current) return;
     requestLock.current = true;
     dispatch({ type: "begin_resume", approved });
     const controller = new AbortController();
@@ -197,7 +200,7 @@ export function ChatWorkspace() {
       const response = await fetch("/api/chat/resume", {
         method: "POST",
         headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
-        body: JSON.stringify({ thread_id: chat.threadId, approved }),
+        body: JSON.stringify({ thread_id: chat.threadId, confirmation_id: confirmation.confirmation_id, approved }),
         signal: controller.signal,
       });
       if (response.status === 401) {

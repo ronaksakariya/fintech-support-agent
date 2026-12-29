@@ -65,8 +65,12 @@ async def conversation(monkeypatch):
         config = graph_run_config(user_id=str(uid), thread_id=str(uuid4()))
 
         async def turn(question):
-            value = (Command(resume={"approved": question}) if isinstance(question, bool)
-                     else {"messages": [HumanMessage(content=question)]})
+            if isinstance(question, bool):
+                snapshot = await graph.aget_state(config)
+                pending = snapshot.interrupts[0].value
+                value = Command(resume={"confirmation_id": pending["confirmation_id"], "approved": question})
+            else:
+                value = {"messages": [HumanMessage(content=question)]}
             return await graph.ainvoke(value, config)
 
         return turn, factory, uid

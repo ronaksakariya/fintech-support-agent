@@ -148,7 +148,8 @@ async def test_invalid_lookup_blocks_confirmation_and_clears_stale_reference(con
     result = await turn("raise a complaint on it")
     assert "No action was taken" in answer(result) and not result.get("__interrupt__")
     assert result["selection"] == []
-    assert "which transaction" in answer(await turn("try again")).lower()
+    retry = await turn("try again")
+    assert "__interrupt__" not in retry and "couldn’t verify an action" in answer(retry).lower()
 
 
 async def test_incomplete_comparison_cannot_be_presented_as_complete(conversation, planner_model, monkeypatch):

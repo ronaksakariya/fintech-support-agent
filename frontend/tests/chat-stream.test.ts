@@ -4,6 +4,13 @@ import { maskUserText } from "@/lib/chat-format";
 import { parseSSEStream } from "@/lib/sse";
 
 describe("chat streaming", () => {
+  it("masks labeled secrets and keeps valid payment references", () => {
+    const reference = "TX-123456789012345abcdefabc";
+    const message = `Verification code is 123987, CVV: 332, password is: fake-secret. See ${reference}.`;
+    const masked = maskUserText(message);
+    expect(masked).toBe(`OTP [REDACTED], CVV [REDACTED], password [REDACTED] See ${reference}.`);
+  });
+
   it("parses SSE events split across arbitrary network chunks", async () => {
     const text = [
       'event: token\ndata: {"text":"A streamed answer"}\n\n',
@@ -38,6 +45,7 @@ describe("chat streaming", () => {
       event: {
         event: "confirmation_required",
         data: {
+          confirmation_id: "b732fbb8-ca4b-4916-a154-0d406376cda9",
           action: "block_card",
           confirmation: "Block your Visa card ending 1234?",
           args: { card_id: "e12cdb4b-2780-4a74-bae5-a61cb1d722b4" },
@@ -116,6 +124,7 @@ describe("chat streaming", () => {
       event: {
         event: "confirmation_required",
         data: {
+          confirmation_id: "b732fbb8-ca4b-4916-a154-0d406376cda9",
           action: "block_card",
           confirmation: "Block your Visa card ending 1234?",
           args: { card_id: "e12cdb4b-2780-4a74-bae5-a61cb1d722b4" },
@@ -172,6 +181,7 @@ describe("chat streaming", () => {
       event: {
         event: "confirmation_required",
         data: {
+          confirmation_id: "b732fbb8-ca4b-4916-a154-0d406376cda9",
           action: "block_card",
           confirmation: "Block your Visa card ending 1234?",
           args: { card_id: "e12cdb4b-2780-4a74-bae5-a61cb1d722b4" },

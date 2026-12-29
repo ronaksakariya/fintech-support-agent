@@ -33,6 +33,10 @@ from app.config import settings
 log = logging.getLogger(__name__)
 
 
+class CardChoiceRequired(Clarify):
+    pass
+
+
 def _runtime_identity(config: RunnableConfig) -> tuple[UUID, str]:
     configurable = config.get("configurable", {})
     try:
@@ -74,7 +78,7 @@ def _target(plan: dict, results: dict) -> dict:
         if "shown_cards" in plan:
             shown = plan["shown_cards"]
             if len(shown) != 1:
-                raise Clarify("Which card should I block? Please give only its last four digits.")
+                raise CardChoiceRequired("Which card should I block? Please give only its last four digits.")
             if len(cards) != 1 or shown[0]["card_id"] != cards[0]["card_id"]:
                 raise Clarify("Your card list changed. Please check your cards and choose again.")
             if selector and selector not in (cards[0]["last4"], cards[0]["network"].casefold()):
@@ -84,7 +88,9 @@ def _target(plan: dict, results: dict) -> dict:
                 raise Clarify("Please specify the last four digits of the card to block.")
             cards = [c for c in cards if selector in (c["last4"], c["network"].casefold())]
         if len(cards) != 1:
-            raise Clarify("Which card should I block? Please give only its last four digits.")
+            raise CardChoiceRequired("Which card should I block? Please give only its last four digits.")
+        if plan.get("expected_card_id", cards[0]["card_id"]) != cards[0]["card_id"]:
+            raise Clarify("Your card list changed. Please check your cards and choose again.")
         args["card_id"] = cards[0]["card_id"]
     else:
         args["reason"] = plan["question"]
@@ -121,7 +127,8 @@ def build_graph(checkpointer: BaseCheckpointSaver, *, model: BaseChatModel, inli
         owner = str(_runtime_identity(config)[0])
         if state.get("owner", owner) != owner:
             raise ValueError("This conversation belongs to a different account.")
-        update = {"owner": owner, "offered_next": False, "confirmation_text": None, "pending_write_call": None}
+        update = {"owner": owner, "offered_next": False, "confirmation_text": None, "pending_write_call": None,
+                  "awaiting_card_choice": False}
         try:
             plan = await propose(planner, state)
         except Clarify as exc:
@@ -172,6 +179,9 @@ def build_graph(checkpointer: BaseCheckpointSaver, *, model: BaseChatModel, inli
                 parts.append("I can handle one action at a time. Please ask for the other action separately.")
             try:
                 selected = _target(plan, results)
+            except CardChoiceRequired as exc:
+                update["awaiting_card_choice"] = len(results["list_cards"]["cards"]) > 1
+                parts.append(str(exc))
             except Clarify as exc:
                 parts.append(str(exc))
             else:
@@ -197,9 +207,17 @@ def build_graph(checkpointer: BaseCheckpointSaver, *, model: BaseChatModel, inli
         if state.get("owner", str(user_id)) != str(user_id):
             raise ValueError("This conversation belongs to a different account.")
         # LangGraph replays this node on resume. No side effects before interrupt.
+        confirmation_id = str(UUID(call["id"]))
         decision = interrupt({"action": call["name"], "confirmation": state["confirmation_text"],
-                              "args": call["args"]})
-        approved = isinstance(decision, dict) and decision.get("approved") is True
+                              "confirmation_id": confirmation_id, "args": call["args"]})
+        if (not isinstance(decision, dict) or decision.get("confirmation_id") != confirmation_id
+                or type(decision.get("approved")) is not bool):
+            return {
+                "messages": [AIMessage(content="This decision didn’t match the pending confirmation.")],
+                "pending_write_call": None,
+                "confirmation_text": None,
+            }
+        approved = decision["approved"]
         action = execute_action if approved else decline_action
         result = await action(call["name"], call["args"], user_id=user_id, thread_id=thread_id)
         update = {

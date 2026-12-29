@@ -8,6 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.agent.privacy import mask_sensitive_text
 from app.agent.replies import money
 from app.db import SessionLocal
 from app.models import AuditLog, Card, Complaint, Ticket, Transaction
@@ -49,7 +50,10 @@ def scoped_ticket_thread(user_id: UUID, thread_id: str) -> str:
 def _safe_args(args: Any) -> dict[str, Any]:
     if not isinstance(args, dict):
         return {"invalid_args": True}
-    safe = {key: value for key, value in args.items() if isinstance(value, (str, int, float, bool, type(None)))}
+    safe = {
+        key: mask_sensitive_text(value) if isinstance(value, str) else value
+        for key, value in args.items() if isinstance(value, (str, int, float, bool, type(None)))
+    }
     reason = safe.get("reason")
     if isinstance(reason, str) and len(reason) > MAX_REASON_LENGTH:
         safe["reason_length"] = len(reason)

@@ -60,12 +60,12 @@ describe("chat proxy routes", () => {
     ));
     vi.stubGlobal("fetch", fetchMock);
 
-    const response = await resumePost(jsonRequest("/api/chat/resume", { thread_id: threadId, approved: false }));
+    const response = await resumePost(jsonRequest("/api/chat/resume", { thread_id: threadId, confirmation_id: "b732fbb8-ca4b-4916-a154-0d406376cda9", approved: false }));
 
     expect(response.status).toBe(200);
     expect(fetchMock).toHaveBeenCalledWith(
       "http://backend.test:8000/chat/resume",
-      expect.objectContaining({ body: JSON.stringify({ thread_id: threadId, approved: false }) }),
+      expect.objectContaining({ body: JSON.stringify({ thread_id: threadId, confirmation_id: "b732fbb8-ca4b-4916-a154-0d406376cda9", approved: false }) }),
     );
   });
 });

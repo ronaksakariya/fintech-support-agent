@@ -96,6 +96,8 @@ def verified_result(call, message) -> dict:
         require(isinstance(data["results"], list))
         for result in data["results"]:
             require(all(result[k] for k in ("document_title", "section_title", "chunk_id", "content")))
+            if args.get("section_title"):
+                require(result["section_title"] == args["section_title"])
     elif name == "list_cards":
         require(isinstance(data["cards"], list))
         for card in data["cards"]:

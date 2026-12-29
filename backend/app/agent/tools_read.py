@@ -116,9 +116,11 @@ async def cards_for_user(user_id: UUID) -> list[Card]:
 
 
 @tool
-async def search_policies(query: str) -> str:
+async def search_policies(query: str, *, section_title: str | None = None) -> str:
     """Search current company policies and return excerpts with citation details."""
     results = await retrieve_policies(query)
+    if section_title is not None:
+        results = [result for result in results if result.section_title == section_title]
     return json.dumps(
         {
             "results": [

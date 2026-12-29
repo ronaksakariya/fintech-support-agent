@@ -100,7 +100,7 @@ async def _invoke_turn(graph, question: str, config: dict) -> dict:
             response = "no"
         approved, new_message = _confirmation_input(response)
         result = await graph.ainvoke(
-            Command(resume={"approved": approved}), config=config
+            Command(resume={"confirmation_id": pause["confirmation_id"], "approved": approved}), config=config
         )
         if new_message:
             print("Action cancelled. Handling your message as a new turn.")

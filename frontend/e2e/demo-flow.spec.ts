@@ -36,6 +36,7 @@ test("requires a click before resume approval and refreshes card status from /me
   await signIn(page, () => accountFixture({ status: cardStatus }));
   await page.route("**/api/chat/stream", (route) => fulfillSse(route, [
     ["confirmation_required", {
+      confirmation_id: "b732fbb8-ca4b-4916-a154-0d406376cda9",
       action: "block_card",
       confirmation: "Block your Visa card ending 1234?",
       args: { card_id: cardId },
@@ -44,7 +45,9 @@ test("requires a click before resume approval and refreshes card status from /me
   ]));
   await page.route("**/api/chat/resume", async (route) => {
     resumeCount += 1;
-    const decision = route.request().postDataJSON().approved as boolean;
+    const submitted = route.request().postDataJSON();
+    expect(submitted.confirmation_id).toBe("b732fbb8-ca4b-4916-a154-0d406376cda9");
+    const decision = submitted.approved as boolean;
     decisions.push(decision);
     await page.waitForTimeout(250);
     if (decision) cardStatus = "blocked";

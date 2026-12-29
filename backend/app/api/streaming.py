@@ -9,6 +9,8 @@ from langchain_groq import ChatGroq
 from langfuse import Langfuse
 from langfuse.langchain import CallbackHandler
 from langgraph.types import Command
+from psycopg import AsyncConnection
+from psycopg.rows import dict_row
 from sqlalchemy.engine import make_url
 
 from app.agent.privacy import mask_sensitive_text, mask_trace
@@ -70,9 +72,17 @@ def _callbacks() -> tuple[list[CallbackHandler], Langfuse | None]:
     return [CallbackHandler(public_key=public_key)], client
 
 
-def _interrupt_value(item: Any) -> dict[str, Any] | None:
+def _public_confirmation(item: Any) -> dict[str, Any] | None:
     value = getattr(item, "value", item)
-    return value if isinstance(value, dict) else None
+    if not isinstance(value, dict) or not value.get("confirmation_id"):
+        return None
+    args = value["args"]
+    return {
+        "action": value["action"],
+        "confirmation": value["confirmation"],
+        "confirmation_id": value["confirmation_id"],
+        "args": {"card_id": args["card_id"]} if value["action"] == "block_card" else {},
+    }
 
 
 def _update_events(update: Any) -> list[tuple[str, Any]]:
@@ -82,7 +92,7 @@ def _update_events(update: Any) -> list[tuple[str, Any]]:
     interrupts = update.get("__interrupt__", [])
     if isinstance(interrupts, (list, tuple)):
         for item in interrupts:
-            value = _interrupt_value(item)
+            value = _public_confirmation(item)
             if value is not None:
                 events.append(("confirmation_required", value))
 
@@ -121,14 +131,15 @@ def _update_events(update: Any) -> list[tuple[str, Any]]:
         nested_interrupts = node_update.get("__interrupt__", [])
         if isinstance(nested_interrupts, (list, tuple)):
             for item in nested_interrupts:
-                value = _interrupt_value(item)
+                value = _public_confirmation(item)
                 if value is not None:
                     events.append(("confirmation_required", value))
     return events
 
 
 async def stream_agent_events(
-    *, user_id: UUID, thread_id: str, message: str | None = None, approved: bool | None = None
+    *, user_id: UUID, thread_id: str, message: str | None = None,
+    approved: bool | None = None, confirmation_id: UUID | None = None,
 ) -> AsyncIterator[tuple[str, Any]]:
     """Stream public API events while keeping the graph checkpoint in PostgreSQL."""
     from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
@@ -138,7 +149,19 @@ async def stream_agent_events(
         connection_string = make_url(settings.database_url).set(drivername="postgresql").render_as_string(
             hide_password=False
         )
-        async with AsyncPostgresSaver.from_conn_string(connection_string) as checkpointer:
+        async with await AsyncConnection.connect(
+            connection_string, autocommit=True, prepare_threshold=0, row_factory=dict_row,
+        ) as connection:
+            # Serialize turns per thread across workers. The session lock releases
+            # when this dedicated connection closes, including on a disconnect.
+            cursor = await connection.execute(
+                "SELECT pg_try_advisory_lock(hashtextextended(%s, 0)) AS acquired",
+                (f"demopay-chat:{thread_id}",),
+            )
+            if not (await cursor.fetchone())["acquired"]:
+                yield "error", {"code": "thread_busy", "message": "This chat is processing another request. Try again shortly."}
+                return
+            checkpointer = AsyncPostgresSaver(connection)
             await checkpointer.setup()
             # The web client shows the document and section in the sources chip.
             graph = build_graph(checkpointer, model=_model(), inline_citations=False)
@@ -150,7 +173,8 @@ async def stream_agent_events(
                 yield "error", {"message": "Please use the confirmation buttons to finish the pending action."}
                 return
             if message is None and not checkpoint.interrupts:
-                yield "error", {"message": "There’s no pending action. Check your account before trying again."}
+                yield "error", {"code": "stale_confirmation",
+                                "message": "There’s no pending action. Check your account before trying again."}
                 return
             graph_input: Any
             if message is not None:
@@ -160,7 +184,13 @@ async def stream_agent_events(
                     "messages": [HumanMessage(content=mask_sensitive_text(message))],
                 }
             else:
-                graph_input = Command(resume={"approved": bool(approved)})
+                pending = checkpoint.interrupts[0].value
+                if (type(approved) is not bool or confirmation_id is None
+                        or not isinstance(pending, dict) or pending.get("confirmation_id") != str(confirmation_id)):
+                    yield "error", {"code": "stale_confirmation",
+                                    "message": "That confirmation expired. Check your account or start a new chat."}
+                    return
+                graph_input = Command(resume={"confirmation_id": str(confirmation_id), "approved": approved})
 
             async for mode, chunk in graph.astream(
                 graph_input,

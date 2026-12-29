@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ConfirmationSlip } from "@/components/chat/confirmation-slip";
 
 const confirmation = {
+  confirmation_id: "b732fbb8-ca4b-4916-a154-0d406376cda9",
   action: "block_card" as const,
   confirmation: "Block your Visa card ending 1234?",
   args: { card_id: "e12cdb4b-2780-4a74-bae5-a61cb1d722b4" },

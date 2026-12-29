@@ -80,3 +80,8 @@ Full spec: docs/implementation-plan.md. Read the relevant sections before starti
 - Read `docs/phase-2-investigation.md` for the duplicate rule, category baseline and selection behaviour.
 - With both database URLs pointing at a migrated disposable database, run `uv run --env-file .env pytest tests/test_investigation.py -q` from `backend/`.
 - With a seeded test API running and policies ingested, run `DEMOPAY_LIVE=1 npm run test:e2e -- investigation-live.spec.ts --workers=1` from `frontend/` for the live browser replay. It uses Groq quota and creates a complaint for an isolated demo visitor.
+
+## Phase 3 guardrails
+- Write confirmations require the ID shown in the pending confirmation and an explicit approve or cancel decision. Use a new chat for a confirmation that predates this version.
+- From `backend/`, run `uv run --env-file .env pytest tests/test_guardrails.py tests/test_agent_safe_actions.py tests/test_api.py tests/test_investigation.py -q` with both database URLs set to the same migrated disposable database.
+- Run the Phase 1 live conversation replay after policy ingestion and the Phase 2 Playwright replay with `DEMOPAY_LIVE=1` against a seeded test API. The regular frontend test suite uses simulated responses.

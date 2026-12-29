@@ -120,12 +120,12 @@ async def test_chat_stream_resume_ownership_and_limits(api_database, monkeypatch
         assert thread_id.startswith(f"{visitor['id']}:")
         assert str(calls[0]["user_id"]) == visitor["id"]
         assert (await client.post(
-            "/chat/resume", json={"thread_id": thread_id, "approved": True}, headers=headers
+            "/chat/resume", json={"thread_id": thread_id, "confirmation_id": str(uuid4()), "approved": True}, headers=headers
         )).status_code == 200
 
         other_thread = f"{uuid4()}:{uuid4()}"
         forbidden = await client.post(
-            "/chat/resume", json={"thread_id": other_thread, "approved": True}, headers=headers
+            "/chat/resume", json={"thread_id": other_thread, "confirmation_id": str(uuid4()), "approved": True}, headers=headers
         )
         assert forbidden.status_code == 403
         too_long = await client.post(
@@ -218,7 +218,8 @@ async def test_api_stream_pauses_for_confirmation_and_resumes(api_database, monk
 
         resumed = await client.post(
             "/chat/resume",
-            json={"thread_id": thread_id, "approved": True},
+            json={"thread_id": thread_id, "confirmation_id": _event_data(first.text, "confirmation_required")["confirmation_id"],
+                  "approved": True},
             headers=headers,
         )
         assert resumed.status_code == 200
@@ -339,9 +340,11 @@ async def test_streamed_reports_keep_page_and_require_real_approval(api_database
         assert "event: confirmation_required" in confirmation
         typed = await client.post("/chat/stream", json={"thread_id": thread, "message": "y"}, headers=headers)
         assert "confirmation buttons" in typed.text
-        response = await client.post("/chat/resume", json={"thread_id": thread, "approved": True}, headers=headers)
+        decision = {"thread_id": thread, "confirmation_id": _event_data(confirmation, "confirmation_required")["confirmation_id"],
+                    "approved": True}
+        response = await client.post("/chat/resume", json=decision, headers=headers)
         assert "Complaint raised" in response.text
-        repeated = await client.post("/chat/resume", json={"thread_id": thread, "approved": True}, headers=headers)
+        repeated = await client.post("/chat/resume", json=decision, headers=headers)
         assert "no pending action" in repeated.text
         reference = str(UUID(response.text.split("Reference ")[1][:36]))
         history = await send(history_request)
@@ -354,3 +357,64 @@ async def test_streamed_reports_keep_page_and_require_real_approval(api_database
         assert "event: sources" not in duplicate and "event: confirmation_required" not in duplicate
         assert len(model.turns) == 9
         await client.post("/auth/demo-reset", headers=headers)
+
+
+def _event_data(body: str, name: str) -> dict:
+    prefix = f"event: {name}\ndata: "
+    return json.loads(next(frame[len(prefix):] for frame in body.split("\n\n") if frame.startswith(prefix)))
+
+
+async def test_approval_only_matches_its_pending_action(api_database, monkeypatch, planner_model):
+    import asyncio
+
+    monkeypatch.setattr(streaming, "_model", lambda: planner_model("block_card"))
+    async with await _client() as client:
+        login = await client.post("/auth/demo-login", json={"user_id": str(api_database["user_id"])})
+        headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+        first = await client.post("/chat/stream", json={"message": "Block my card"}, headers=headers)
+        thread = _event_data(first.text, "done")["thread_id"]
+        old = _event_data(first.text, "confirmation_required")["confirmation_id"]
+
+        async def resume(confirmation_id, approved):
+            return await client.post("/chat/resume", json={
+                "thread_id": thread, "confirmation_id": confirmation_id, "approved": approved,
+            }, headers=headers)
+
+        assert "Cancelled" in (await resume(old, False)).text
+        second = await client.post("/chat/stream", json={"message": "Block my card", "thread_id": thread},
+                                   headers=headers)
+        current = _event_data(second.text, "confirmation_required")["confirmation_id"]
+        assert current != old
+        assert (await resume(current, "true")).status_code == 422
+        assert _event_data((await resume(old, True)).text, "error")["code"] == "stale_confirmation"
+        me = (await client.get("/me", headers=headers)).json()
+        assert me["cards"][0]["status"] == "active"
+        results = await asyncio.gather(resume(current, True), resume(current, True))
+        assert sum("Your card is now blocked." in result.text for result in results) == 1
+        assert (await client.get("/me", headers=headers)).json()["cards"][0]["status"] == "blocked"
+
+    async with api_database["factory"]() as session:
+        outcomes = (await session.scalars(select(AuditLog.result).where(AuditLog.thread_id == thread))).all()
+    assert sorted(outcomes) == sorted(["DECLINED", f"APPLIED:{me['cards'][0]['id']}"])
+
+
+async def test_synthetic_passcode_is_masked_before_checkpoint_and_never_reaches_model(
+        api_database, monkeypatch, planner_model, caplog):
+    from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
+    from app.agent.cli import _psycopg_connection_string
+    from app.agent.graph import build_graph, graph_run_config
+
+    model = planner_model()
+    monkeypatch.setattr(streaming, "_model", lambda: model)
+    async with await _client() as client:
+        login = await client.post("/auth/demo-login", json={"user_id": str(api_database["user_id"])})
+        headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+        response = await client.post("/chat/stream", json={"message": "My verification code is 123987"}, headers=headers)
+    thread = _event_data(response.text, "done")["thread_id"]
+    async with AsyncPostgresSaver.from_conn_string(_psycopg_connection_string()) as saver:
+        state = await build_graph(saver, model=model).aget_state(
+            graph_run_config(user_id=thread.split(":", 1)[0], thread_id=thread))
+    assert not model.turns
+    assert "never share" in response.text
+    assert "123987" not in response.text + caplog.text + str(state.values)
+    assert "[REDACTED]" in state.values["messages"][0].content

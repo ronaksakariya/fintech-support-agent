@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StrictBool
 
 
 class DemoUser(BaseModel):
@@ -59,4 +59,5 @@ class ChatRequest(BaseModel):
 
 class ResumeRequest(BaseModel):
     thread_id: str
-    approved: bool
+    confirmation_id: UUID
+    approved: StrictBool

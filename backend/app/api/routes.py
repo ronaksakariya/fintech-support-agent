@@ -143,5 +143,6 @@ async def chat_resume(
 ) -> StreamingResponse:
     thread_id = _thread_for_user(user.id, request.thread_id)
     return _sse_response(
-        stream_agent_events(user_id=user.id, thread_id=thread_id, approved=request.approved)
+        stream_agent_events(user_id=user.id, thread_id=thread_id, approved=request.approved,
+                            confirmation_id=request.confirmation_id)
     )

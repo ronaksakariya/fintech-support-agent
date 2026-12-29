@@ -52,7 +52,12 @@ def chat(bank, model):
     config = graph_run_config(user_id=str(bank[0]), thread_id=str(uuid4()))
 
     async def turn(text):
-        value = {"messages": [HumanMessage(content=text)]} if isinstance(text, str) else text
+        if isinstance(text, bool):
+            snapshot = await graph.aget_state(config)
+            pending = snapshot.interrupts[0].value
+            value = Command(resume={"confirmation_id": pending["confirmation_id"], "approved": text})
+        else:
+            value = {"messages": [HumanMessage(content=text)]}
         return await graph.ainvoke(value, config=config)
 
     return turn
@@ -154,7 +159,7 @@ async def test_failed_payment_policy_and_real_confirmation(bank, planner_model, 
     assert "Metro Foods" in paused["__interrupt__"][0].value["confirmation"]
     async with bank[1]() as session:
         assert await session.scalar(select(Complaint).where(Complaint.user_id == bank[0])) is None
-    done = await turn(Command(resume={"approved": True}))
+    done = await turn(True)
     assert "Complaint raised." in reply(done) and len(model.turns) == 2
     duplicate = await turn("Raise the same complaint again.")
     assert "already exists" in reply(duplicate)
@@ -206,7 +211,7 @@ async def test_ambiguous_cards_pending_and_no_policy(bank, planner_model, monkey
     assert "Which card" in reply(result) and not result.get("__interrupt__")
     selected = await turn("Block 4161.")
     assert "4161" in selected["__interrupt__"][0].value["confirmation"]
-    assert "Cancelled" in reply(await turn(Command(resume={"approved": False})))
+    assert "Cancelled" in reply(await turn(False))
     turn = chat((stable_id("user:pending"),), planner_model(
         dict(tasks=["raise_complaint"], filters=dict(status="pending")), "search_policies"))
     pending = await turn("Raise a complaint for my pending payment.")
@@ -301,7 +306,7 @@ async def test_same_chat_ignores_extra_policy_and_preserves_references(bank, pla
     assert "fictional demo" not in answer and "Payment history" not in answer
     question = "Raise a complaint for that failed transaction."
     assert (await turn(question))["__interrupt__"]
-    created = reply(await turn(Command(resume={"approved": True})))
+    created = reply(await turn(True))
     reference = created.split("Reference ")[1]
     history = reply(await turn("show me all raised complaints"))
     assert all(term in history for term in (reference, "Metro Foods", "₹1,299.00", "Open"))
@@ -360,7 +365,7 @@ async def test_complaint_page_is_invalidated_only_on_success(bank, planner_model
         pending = await turn("Raise a complaint for transaction 1.")
         assert pending["__interrupt__"]
         assert pending["complaint_page"] == empty["complaint_page"]
-        result = await turn(Command(resume={"approved": approved}))
+        result = await turn(approved)
         if not approved:
             assert result["complaint_page"] == empty["complaint_page"]
             assert "Cancelled" in reply(result)

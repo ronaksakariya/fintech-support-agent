@@ -18,6 +18,7 @@ from app.agent.provider import RetryBudget, request_plan
 from app.agent.state import AgentState
 from app.agent.tools_read import ComplaintStatus, TicketStatus
 from app.agent.tools_write import WRITE_TOOL_NAMES
+from app.agent.write_intent import allowed_writes
 from app.demo_bank import MERCHANTS
 
 log = logging.getLogger(__name__)
@@ -45,6 +46,12 @@ DATE_MENTION = re.compile(
     r"jan(?:uary)?|feb(?:ruary)?|march|apr(?:il)?|(?:in|on|from|since) may|may \d{1,2}|"
     r"june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\b"
     r"|\b(?:\d{4}-\d{2}-\d{2}|\d{1,2}[/-]\d{1,2})\b"
+)
+
+CARD_BLOCKING_HOW_TO = re.compile(
+    r"(?:please )?(?:how (?:(?:do|can|should) i|to)|what are the steps to|(?:show|tell) me how to) "
+    r"block (?:(?:my|a|the) )?(?:(?:debit|credit|visa|mastercard|lost|stolen) ){0,2}card"
+    r"(?: in (?:demopay|the app|the demopay app))?[.!?]*"
 )
 
 
@@ -283,10 +290,28 @@ def card_filter(plan: Plan, text: str) -> str | None:
     return None
 
 
+def card_choice(state: AgentState, text: str) -> dict | None:
+    if not state.get("awaiting_card_choice"):
+        return None
+    number = text.strip(" .!?")
+    if not re.fullmatch(r"\d{4}", number):
+        return None
+    matches = [card for card in state.get("cards", []) if card["last4"] == number]
+    return matches[0] if len(matches) == 1 else None
+
+
 def prepare(plan: Plan, question: str, state: AgentState, today: date) -> dict:
     text = clean(question).casefold()
     if "refuse" in plan.tasks:
         raise Clarify(DIRECT["refuse"])
+    supported = allowed_writes(question, (state.get("last_action") or {}).get("name"), state.get("focus"))
+    selected_card = card_choice(state, text)
+    if selected_card:
+        supported.add("block_card")
+        plan.card_selector = selected_card["last4"]
+    plan.tasks = [task for task in plan.tasks if task not in WRITE_TOOL_NAMES or task in supported]
+    if not plan.tasks:
+        raise Clarify("I couldn’t verify an action request. Tell me what you’d like to check or change.")
     if any(task in DIRECT for task in plan.tasks):
         raise Clarify(DIRECT["help" if plan.tasks == ["help"] else "clarify"])
     if summary := transaction_summary(plan, state, text, today):
@@ -426,6 +451,8 @@ def prepare(plan: Plan, question: str, state: AgentState, today: date) -> dict:
     result = {"reads": reads, "writes": writes, "selector": plan.card_selector, "detail": plan.detail,
               "target_filters": f.model_dump(exclude_defaults=True), "ticket_payment": ticket_payment,
               "question": question}
+    if selected_card and "block_card" in tasks:
+        result["expected_card_id"] = selected_card["card_id"]
     if "block_card" in tasks and (plan.reference == "card" or state.get("focus") == "card"):
         if not re.search(r"\b(?:\d{4}|visa|mastercard)\b", text) and "cards" in state:
             result["shown_cards"] = state["cards"]
@@ -436,6 +463,13 @@ async def propose(planner, state: AgentState) -> dict:
     question = mask_sensitive_text(str(state["messages"][-1].content))
     if "[REDACTED]" in question or "[CARD NUMBER REDACTED]" in question:
         raise Clarify("Please never share card numbers, passwords, OTPs, PINs or CVVs. Ask again without those details.")
+    if CARD_BLOCKING_HOW_TO.fullmatch(clean(question).casefold()):
+        return {
+            "reads": [tool_call("search_policies", query="Blocking a card confirm a block request selected card",
+                                section_title="Blocking a card")],
+            "writes": [],
+            "detail": "card_blocking_steps",
+        }
     if finding := finding_request(question, state):
         return finding
     if page := page_request(question, state):
@@ -455,7 +489,7 @@ async def propose(planner, state: AgentState) -> dict:
             actions = WRITE_TOOL_NAMES.intersection(plan.tasks)
             if attempt and actions - permitted_repairs:
                 raise Clarify("I couldn’t verify that action. Please retry with an explicit request.")
-            card_request = (state.get("focus") == "card" and re.fullmatch(
+            card_request = card_choice(state, clean(question)) or (state.get("focus") == "card" and re.fullmatch(
                 r"(?:please )?block (?:that|it|this)(?: card)?[.!?]*", clean(question), re.I))
             if "clarify" in plan.tasks and (card_request or state.get("focus") in (
                     "transaction", "ticket", "complaint", "report")):

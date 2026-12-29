@@ -60,6 +60,7 @@ export const chatStreamRequestSchema = z.object({
 
 export const chatResumeRequestSchema = z.object({
   thread_id: z.string().min(1).max(128),
+  confirmation_id: z.string().uuid(),
   approved: z.boolean(),
 });
 
@@ -71,6 +72,7 @@ const sourceSchema = z.object({
 
 const confirmationSchema = z.object({
   action: z.enum(["block_card", "raise_complaint", "create_ticket"]),
+  confirmation_id: z.string().uuid(),
   confirmation: z.string().min(1),
   args: z.record(z.string(), z.unknown()),
 });

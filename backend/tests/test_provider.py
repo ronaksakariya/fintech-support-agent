@@ -106,3 +106,21 @@ async def test_timeout_does_not_replay_action_or_expose_error(planner_model):
         await graph.ainvoke({"messages": [HumanMessage(content="Create a ticket")]}, config())
     assert raised.value.code == "connection" and len(model.turns) == 1
     assert "example.test" not in str(raised.value)
+
+
+@pytest.mark.parametrize(("repair", "expected"), [
+    ("help", "check your balance"),
+    ("create_ticket", "couldn’t verify that action"),
+    (None, "couldn’t interpret"),
+])
+async def test_provider_invalid_schema_uses_one_safe_repair(planner_model, caplog, repair, expected):
+    rejected = groq.BadRequestError(
+        "Invalid plan", response=httpx.Response(400, request=httpx.Request("POST", "https://example.test")),
+        body={"error": {"code": "json_validate_failed", "failed_generation": "raw-test-marker"}},
+    )
+    model = planner_model(rejected, repair)
+    result = await build_graph(InMemorySaver(), model=model).ainvoke(
+        {"messages": [HumanMessage(content="What can you help me with?")]}, config())
+    assert expected in result["messages"][-1].content.lower()
+    assert len(model.turns) == 2 and "__interrupt__" not in result
+    assert "raw-test-marker" not in str(model.turns) + caplog.text + str(result["messages"])
