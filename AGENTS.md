@@ -84,6 +84,7 @@ Full spec: docs/implementation-plan.md. Read the relevant sections before starti
 ## Phase 4 failure recovery
 - From `backend/`, run `uv run alembic upgrade head` before using chat against an existing database. The migration adds confirmation receipts and needs no reseed.
 - Point both database URLs at a migrated, seeded disposable PostgreSQL database. Run `uv run --env-file .env pytest -m "not model_download and not live_groq" -q` from `backend/` for the API, provider and earlier phase regressions.
+- Run `uv run --env-file .env pytest tests/test_provider.py -q` from `backend/` to simulate Gemini 503 recovery and confirm the retry limit without using API quota.
 - Run the Spec 6 frontend checks. `frontend/e2e/states.spec.ts` simulates a lost reply, a saved approval whose response was lost, and a pending approval that requires a new click.
 
 ## Phase 3 guardrails

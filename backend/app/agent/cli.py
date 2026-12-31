@@ -3,8 +3,8 @@ import asyncio
 import sys
 from uuid import UUID, uuid4
 
+from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import HumanMessage
-from langchain_groq import ChatGroq
 from langfuse import Langfuse
 from langfuse.langchain import CallbackHandler
 from sqlalchemy import select
@@ -30,7 +30,7 @@ def _parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _require_model_settings() -> ChatGroq:
+def _require_model_settings() -> BaseChatModel:
     return model_client()
 
 
@@ -108,7 +108,7 @@ async def _invoke_turn(graph, question: str, config: dict) -> dict:
     return result
 
 
-async def _chat(user_id: UUID, thread_id: str, model: ChatGroq) -> None:
+async def _chat(user_id: UUID, thread_id: str, model: BaseChatModel) -> None:
     from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
 
     callbacks, langfuse_client = _langfuse_setup()

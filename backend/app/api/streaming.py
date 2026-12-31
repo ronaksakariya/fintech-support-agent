@@ -5,8 +5,8 @@ from functools import lru_cache
 from typing import Any
 from uuid import UUID
 
+from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
-from langchain_groq import ChatGroq
 from langfuse import Langfuse
 from langfuse.langchain import CallbackHandler
 from langgraph.types import Command
@@ -57,7 +57,7 @@ def _source_results(tool_message: ToolMessage) -> list[dict[str, Any]]:
 
 
 @lru_cache(maxsize=1)
-def _model() -> ChatGroq:
+def _model() -> BaseChatModel:
     return model_client()
 
 

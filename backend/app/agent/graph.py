@@ -5,6 +5,7 @@ from uuid import UUID
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage, ToolMessage
 from langchain_core.runnables import RunnableConfig
+from langchain_google_genai import ChatGoogleGenerativeAI
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.prebuilt import ToolNode
@@ -110,8 +111,11 @@ def _target(plan: dict, results: dict) -> dict:
 
 def build_graph(checkpointer: BaseCheckpointSaver, *, model: BaseChatModel | None, inline_citations: bool = True):
     """One structured plan with at most one correction before execution. Reads, rendering and confirmed writes are deterministic."""
-    planner = model.with_structured_output(planner_schema(), method="json_schema",
-                                           strict=True, include_raw=True) if model is not None else None
+    planner = None
+    if model is not None:
+        # Gemini enforces its JSON schema without Groq's strict flag.
+        options = {} if isinstance(model, ChatGoogleGenerativeAI) else {"strict": True}
+        planner = model.with_structured_output(planner_schema(), method="json_schema", include_raw=True, **options)
 
     async def agent(state: AgentState, config: RunnableConfig) -> dict:
         owner = str(_runtime_identity(config)[0])

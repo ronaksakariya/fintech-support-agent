@@ -9,6 +9,7 @@ class Settings(BaseSettings):
     retrieval_top_k: int = Field(default=4, gt=0)
     retrieval_min_similarity: float = Field(default=0.50, ge=0.0, le=1.0)
     groq_api_key: SecretStr | None = None
+    gemini_api_key: SecretStr | None = None
     planner_token_budget: int = Field(default=4096, ge=3584, le=131072)
     llm_model: str = "openai/gpt-oss-120b"
     jwt_secret: SecretStr | None = None
@@ -22,6 +23,10 @@ class Settings(BaseSettings):
     langfuse_host: str | None = None
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    @property
+    def uses_gemini(self) -> bool:
+        return self.llm_model.startswith("gemini-")
 
 
 settings = Settings()

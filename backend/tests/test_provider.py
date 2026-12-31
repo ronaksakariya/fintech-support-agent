@@ -1,9 +1,14 @@
 import json
+from functools import partial
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import groq
 import httpx
+import httpx2
 import pytest
 from langchain_core.messages import HumanMessage
+from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_groq import ChatGroq
 from langgraph.checkpoint.memory import InMemorySaver
 from pydantic import SecretStr
@@ -54,6 +59,58 @@ async def test_real_chatgroq_client_strict_json_transport_and_verified_output(mo
         assert [t for t, _ in events] == ["token"]
         assert "check your balance" in events[0][1]["text"]
         assert "tasks" not in str(events)
+
+
+@pytest.mark.parametrize(("statuses", "retry_after", "delays", "error"), [
+    ((503, 200), None, [1.125], None),
+    ((503, 200), "3", [3.125], None),
+    ((503, 503, 503), None, [1.125, 2.125], "temporarily unavailable. Try again in this chat"),
+    ((503,), "90", [], "temporarily unavailable. Try again in this chat"),
+    ((500,), None, [], "could not process that question"),
+])
+async def test_gemini_server_errors_through_sdk(monkeypatch, statuses, retry_after, delays, error):
+    pending = iter(statuses)
+    requests = []
+
+    def respond(request):
+        requests.append(json.loads(request.content))
+        status = next(pending)
+        if status == 200:
+            answer = Plan(tasks=["help"]).model_dump_json()
+            return httpx2.Response(200, json={"candidates": [{
+                "finishReason": "STOP", "content": {"role": "model", "parts": [{"text": answer}]},
+            }]})
+        headers = {"Retry-After": retry_after} if retry_after else {}
+        return httpx2.Response(status, headers=headers, json={"error": {
+            "code": status, "status": "UNAVAILABLE", "message": "private-upstream-message",
+        }})
+
+    sleep = AsyncMock()
+    monkeypatch.setattr(provider, "asyncio", SimpleNamespace(sleep=sleep))
+    monkeypatch.setattr(provider, "uniform", lambda _low, _high: 0.125)
+    monkeypatch.setattr(settings, "llm_model", "gemini-3.5-flash-lite")
+    monkeypatch.setattr(settings, "gemini_api_key", SecretStr("test-only"))
+    monkeypatch.setattr(provider, "ChatGoogleGenerativeAI", partial(
+        ChatGoogleGenerativeAI, client_args={"transport": httpx2.MockTransport(respond)},
+    ))
+    model = provider.model_client()
+    graph = build_graph(InMemorySaver(), model=model)
+    inputs = {"messages": [HumanMessage(content="Hi")]}
+    try:
+        if error is None:
+            result = await graph.ainvoke(inputs, config())
+            assert "check your balance" in result["messages"][-1].content
+        else:
+            with pytest.raises(provider.ModelUnavailable, match=error) as raised:
+                await graph.ainvoke(inputs, config())
+            assert raised.value.code == "provider"
+            assert "private-upstream-message" not in str(raised.value)
+    finally:
+        await model.aclose()
+
+    assert len(requests) == len(statuses)
+    assert all(request == requests[0] for request in requests)
+    assert [call.args[0] for call in sleep.await_args_list] == delays
 
 
 def failure(status, delay):
