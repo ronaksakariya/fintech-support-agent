@@ -65,16 +65,29 @@ uv sync
 uv run --env-file .env python -m app.rag.ingest
 ```
 
-The model uses the default Hugging Face cache outside the repository. Try retrieval from the command line:
+Local BGE-M3 uses the default Hugging Face cache. The Render Docker image uses Gemini Embedding 2. Try retrieval from the command line:
 
 ```sh
 uv run --env-file .env python -m app.rag.search "How many free ATM withdrawals are included each month?"
 uv run --env-file .env python -m app.rag.search --show-all "What temperature should I bake sourdough bread?"
 ```
 
-The default cutoff is `0.50`, set by `RETRIEVAL_MIN_SIMILARITY`. `--show-all` prints the top current-policy results and their scores regardless of that cutoff.
+The default similarity cutoff is `0.50` for BGE-M3 and `0.60` for Gemini Embedding 2. Override it with `RETRIEVAL_MIN_SIMILARITY`. `--show-all` includes results below the cutoff.
 
 Skip model-dependent checks with `uv run --env-file .env pytest -m "not model_download"`. To run the small model-backed retrieval check after ingestion, use `uv run --env-file .env pytest -m model_download`.
+
+### Render backend
+
+Set the Render Docker service's root to `backend` and its health check to `/health`. Set `PORT=8000`, `DATABASE_URL` to the direct hosted PostgreSQL URL, a fresh `JWT_SECRET`, `GEMINI_API_KEY`, and `FRONTEND_ORIGIN` to the live frontend origin. Use `LLM_MODEL=gemini-3.5-flash-lite`, `EMBEDDING_MODEL=gemini-embedding-2`, and `EMBEDDING_DIM=1024`. Point the frontend's `BACKEND_URL` to the Render HTTPS URL.
+
+From `backend/`, put the hosted database URL and the Gemini embedding settings in an ignored `.env.deploy` file, then run:
+
+```sh
+uv run --locked --no-default-groups --env-file .env.deploy alembic upgrade head
+uv run --locked --no-default-groups --env-file .env.deploy python -m app.rag.ingest
+```
+
+On a fresh database, also run `uv run --locked --no-default-groups --env-file .env.deploy python -m app.scripts.seed` once. When switching models, re-ingest all eight policies so retrieval can find vectors from the selected model.
 
 ## Financial reporting in chat
 

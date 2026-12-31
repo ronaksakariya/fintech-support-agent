@@ -153,6 +153,7 @@ class PolicyDocument(Base):
     title: Mapped[str] = mapped_column(String(255), nullable=False)
     version: Mapped[str] = mapped_column(String(32), nullable=False)
     is_current: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="true")
+    embedding_model: Mapped[str] = mapped_column(String(120), nullable=False, server_default="BAAI/bge-m3")
 
 
 class PolicyChunk(Base):

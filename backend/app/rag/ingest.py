@@ -15,7 +15,7 @@ POLICY_DIRECTORY = Path(__file__).resolve().parents[2] / "policies"
 
 async def ingest_policies() -> tuple[int, int]:
     documents: list[tuple[PolicyDocument, list[PolicyChunkText]]] = []
-    tokenizer = load_embedding_model(settings.embedding_model).tokenizer
+    tokenizer = None if settings.uses_gemini_embeddings else load_embedding_model(settings.embedding_model).tokenizer
     for path in sorted(POLICY_DIRECTORY.glob("*.md")):
         metadata, body = parse_front_matter(path.read_text(encoding="utf-8"))
         chunks = chunk_policy(metadata, body, tokenizer)
@@ -37,8 +37,12 @@ async def ingest_policies() -> tuple[int, int]:
     if not documents:
         raise RuntimeError(f"No policy Markdown files found in {POLICY_DIRECTORY}.")
 
-    chunk_texts = [chunk.embedding_text for _, chunks in documents for chunk in chunks]
-    embeddings = encode_texts(chunk_texts, settings.embedding_model, settings.embedding_dim)
+    chunk_texts = [
+        f"title: {document.title} — {chunk.section_title} | text: {chunk.content}"
+        if settings.uses_gemini_embeddings else chunk.embedding_text
+        for document, chunks in documents for chunk in chunks
+    ]
+    embeddings = await encode_texts(chunk_texts)
     embedding_iter = iter(embeddings)
 
     async with SessionLocal() as session:
@@ -48,7 +52,7 @@ async def ingest_policies() -> tuple[int, int]:
                     select(PolicyDocument).where(
                         PolicyDocument.slug == proposed_document.slug,
                         PolicyDocument.version == proposed_document.version,
-                    )
+                    ).with_for_update()
                 )
                 if document is None:
                     document = proposed_document
@@ -56,6 +60,7 @@ async def ingest_policies() -> tuple[int, int]:
                     await session.flush()
                 else:
                     document.title = proposed_document.title
+                document.embedding_model = settings.embedding_model
 
                 await session.execute(delete(PolicyChunk).where(PolicyChunk.document_id == document.id))
                 session.add_all(

@@ -23,7 +23,8 @@ async def retrieve_policies(query: str, *, show_all: bool = False) -> list[Polic
     if not query:
         return []
 
-    query_embedding = encode_texts([query], settings.embedding_model, settings.embedding_dim)[0]
+    embedding_text = f"task: question answering | query: {query}" if settings.uses_gemini_embeddings else query
+    query_embedding = (await encode_texts([embedding_text]))[0]
     distance = PolicyChunk.embedding.cosine_distance(query_embedding).label("cosine_distance")
     statement = (
         select(
@@ -34,7 +35,7 @@ async def retrieve_policies(query: str, *, show_all: bool = False) -> list[Polic
             distance,
         )
         .join(PolicyDocument, PolicyChunk.document_id == PolicyDocument.id)
-        .where(PolicyDocument.is_current.is_(True))
+        .where(PolicyDocument.is_current.is_(True), PolicyDocument.embedding_model == settings.embedding_model)
         .order_by(distance.asc())
         .limit(settings.retrieval_top_k)
     )
@@ -54,6 +55,6 @@ async def retrieve_policies(query: str, *, show_all: bool = False) -> list[Polic
     ]
     if not results:
         return []
-    if not show_all and results[0].similarity < settings.retrieval_min_similarity:
+    if not show_all and results[0].similarity < settings.policy_similarity_threshold:
         return []
     return results

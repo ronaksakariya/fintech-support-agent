@@ -36,6 +36,7 @@ Full spec: docs/implementation-plan.md. Read the relevant sections before starti
 - Try retrieval: `uv run --env-file .env python -m app.rag.search "your question"`; use `--show-all` to inspect scores below the cutoff.
 - Skip model-backed retrieval checks: `uv run --env-file .env pytest -m "not model_download"`.
 - Run model-backed retrieval checks after ingestion: `uv run --env-file .env pytest -m model_download`.
+- For Render, set `EMBEDDING_MODEL=gemini-embedding-2`, `EMBEDDING_DIM=1024`, and `GEMINI_API_KEY`. Run `uv run --locked --no-default-groups --env-file .env.deploy alembic upgrade head` and `uv run --locked --no-default-groups --env-file .env.deploy python -m app.rag.ingest` against the deployment database. Run `uv run --env-file .env pytest tests/test_gemini_embeddings.py -q` against the disposable test database for the Gemini SDK and policy retrieval checks.
 
 ## Spec 3 commands
 - Start a new CLI conversation from `backend/`: `uv run --env-file .env python -m app.agent.cli --user-id <demo-user-uuid>`.

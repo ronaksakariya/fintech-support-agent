@@ -9,14 +9,14 @@ def _print_results(results: list[PolicySearchResult], show_all: bool) -> None:
     if not results:
         print(
             "No policy results above the configured similarity cutoff "
-            f"({settings.retrieval_min_similarity:.2f})."
+            f"({settings.policy_similarity_threshold:.2f})."
         )
         return
 
     if show_all:
         print(
             f"Top {len(results)} current-policy results, including results below "
-            f"the {settings.retrieval_min_similarity:.2f} cutoff:"
+            f"the {settings.policy_similarity_threshold:.2f} cutoff:"
         )
     for result in results:
         print(

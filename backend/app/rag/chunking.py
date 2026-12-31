@@ -5,6 +5,10 @@ from typing import Protocol
 import yaml
 
 
+# Hosted embeddings do not need a model tokenizer to split these policy sections.
+TOKEN_ESTIMATE = re.compile(r"\w+|[^\w\s]")
+
+
 class Tokenizer(Protocol):
     def encode(self, text: str, *, add_special_tokens: bool = ...) -> list[int]: ...
 
@@ -74,13 +78,22 @@ def _sections(body: str) -> list[tuple[str, str]]:
     ]
 
 
-def _token_count(tokenizer: Tokenizer, text: str) -> int:
+def _token_count(tokenizer: Tokenizer | None, text: str) -> int:
+    if tokenizer is None:
+        return len(TOKEN_ESTIMATE.findall(text))
     return len(tokenizer.encode(text, add_special_tokens=False))
+
+
+def _tail(tokenizer: Tokenizer | None, text: str, size: int) -> str:
+    if tokenizer is None:
+        matches = list(TOKEN_ESTIMATE.finditer(text))
+        return text[matches[-min(size, len(matches))].start():] if matches else ""
+    return tokenizer.decode(tokenizer.encode(text, add_special_tokens=False)[-size:], skip_special_tokens=True)
 
 
 def _split_long_section(
     section: str,
-    tokenizer: Tokenizer,
+    tokenizer: Tokenizer | None,
     target_tokens: int,
     overlap_tokens: int,
 ) -> list[str]:
@@ -101,10 +114,8 @@ def _split_long_section(
     chunks: list[str] = []
     for index, group in enumerate(groups):
         content = "\n\n".join(group)
-        if index:
-            previous = tokenizer.encode(chunks[-1], add_special_tokens=False)
-            overlap_ids = previous[-overlap_tokens:] if overlap_tokens else []
-            overlap = tokenizer.decode(overlap_ids, skip_special_tokens=True).strip()
+        if index and overlap_tokens:
+            overlap = _tail(tokenizer, chunks[-1], overlap_tokens).strip()
             if overlap:
                 content = f"{overlap}\n\n{content}"
         chunks.append(content)
@@ -114,7 +125,7 @@ def _split_long_section(
 def chunk_policy(
     metadata: PolicyMetadata,
     body: str,
-    tokenizer: Tokenizer,
+    tokenizer: Tokenizer | None,
     *,
     target_tokens: int = 400,
     max_single_section_tokens: int = 500,

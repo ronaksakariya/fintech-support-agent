@@ -19,10 +19,13 @@ services:
     profiles: ["full"]
     build:
       context: ./backend
+      target: local
     environment:
       DATABASE_URL: ${CONTAINER_DATABASE_URL:-postgresql+asyncpg://fintech:fintech-local@db:5432/fintech_support}
       TEST_DATABASE_URL: ${CONTAINER_DATABASE_URL:-postgresql+asyncpg://fintech:fintech-local@db:5432/fintech_support}
       GROQ_API_KEY: ${GROQ_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-BAAI/bge-m3}
       PLANNER_TOKEN_BUDGET: ${PLANNER_TOKEN_BUDGET:-4096}
       LLM_MODEL: ${LLM_MODEL:-openai/gpt-oss-120b}
       JWT_SECRET: ${JWT_SECRET:-}
@@ -34,7 +37,7 @@ services:
       LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-}
       LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-}
       LANGFUSE_HOST: ${LANGFUSE_HOST:-}
-    command: ["sh", "-c", "uv run alembic upgrade head && uv run uvicorn app.main:app --host 0.0.0.0 --port 8000"]
+    command: ["sh", "-c", ".venv/bin/alembic upgrade head && exec .venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 8000"]
     ports:
       - "${BACKEND_PORT:-8000}:8000"
     depends_on:
