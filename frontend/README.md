@@ -1,4 +1,4 @@
-# DemoPay support UI
+# Meridian support UI
 
 The Next.js UI lets a demo customer view account data and chat with the support agent. The browser talks only to same-origin Next.js route handlers. Those handlers keep the backend JWT in an `HttpOnly` cookie and attach it to server-to-server API requests.
 

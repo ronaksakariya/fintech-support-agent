@@ -55,7 +55,7 @@ def policy_excerpt(content: str, query: str) -> str:
     def keywords(text):
         return set(re.findall(r"\b\w{4,}\b", text.casefold())) - {
             "with", "what", "will", "this", "that", "from", "when", "which", "does",
-            "policy", "policies", "demopay", "please", "have", "should", "about",
+            "policy", "policies", "meridian", "demopay", "please", "have", "should", "about",
         }
 
     terms = keywords(query)

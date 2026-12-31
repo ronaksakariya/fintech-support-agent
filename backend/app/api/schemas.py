@@ -49,6 +49,7 @@ class MeResponse(BaseModel):
     name: str
     balance_minor: int
     profile: str
+    scenario: str
     cards: list[CardResponse]
     recent_transactions: list[TransactionResponse]
 

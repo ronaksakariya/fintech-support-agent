@@ -4,11 +4,11 @@ title: Fees and Charges
 version: "1"
 ---
 
-This is a fictional demo policy for DemoPay. It lists the sample fees used in this demonstration and explains which activities do not carry a fee. These figures are invented for the demo and must not be treated as a real financial product’s tariff.
+This is a fictional demo policy for Meridian. It lists the sample fees used in this demonstration and explains which activities do not carry a fee. These figures are invented for the demo and must not be treated as a real financial product’s tariff.
 
 ## Monthly account fee
 
-DemoPay has no monthly fee. Customers do not pay a recurring account maintenance charge simply for holding an account or keeping a balance. Other activities may have a separate charge as described below. A customer should check the description shown for an activity rather than assume that the absence of a monthly fee means every service is free.
+Meridian has no monthly fee. Customers do not pay a recurring account maintenance charge simply for holding an account or keeping a balance. Other activities may have a separate charge as described below. A customer should check the description shown for an activity rather than assume that the absence of a monthly fee means every service is free.
 
 ## ATM withdrawals
 
@@ -24,12 +24,12 @@ The 3.5% fee described here applies to international card transactions only. Thi
 
 ## Failed payments
 
-DemoPay does not charge a fee for a failed payment. This includes a failed payment that was debited while awaiting reversal. The amount of a failed-but-debited payment is reversed within 5 business days under the Failed Payments policy. The fee rule and the reversal rule are different: no fee is charged for the failure, while the debited payment amount is returned within the applicable period.
+Meridian does not charge a fee for a failed payment. This includes a failed payment that was debited while awaiting reversal. The amount of a failed-but-debited payment is reversed within 5 business days under the Failed Payments policy. The fee rule and the reversal rule are different: no fee is charged for the failure, while the debited payment amount is returned within the applicable period.
 
 Pending payments are not yet final. They can settle within 2 business days. A payment still pending after that period should be raised as a complaint. The customer should not interpret a pending entry as a fee or a completed charge solely because it is visible in the account.
 
 ## Fee questions and review
 
-When asking about a fee, customers should provide the activity date, merchant or ATM description, amount, and displayed fee line. DemoPay can use that information to identify the entry. Customers should not share authentication details such as an OTP, PIN, password, or CVV as proof of a fee.
+When asking about a fee, customers should provide the activity date, merchant or ATM description, amount, and displayed fee line. Meridian can use that information to identify the entry. Customers should not share authentication details such as an OTP, PIN, password, or CVV as proof of a fee.
 
 If a customer believes a fee was charged incorrectly, they can raise a complaint for review. The complaint process acknowledges a complaint within 24 hours and aims to resolve it within 10 business days. The review may explain the fee, correct an error, or request additional transaction context. These fictional examples do not promise a particular result for every fee question.

@@ -86,6 +86,7 @@ async def test_demo_login_me_and_authentication(api_database):
         assert me_response.status_code == 200
         assert me_response.json()["id"] != str(api_database["user_id"])
         assert me_response.json()["profile"] == "Salaried employee"
+        assert me_response.json()["scenario"] == "Failed payment"
         assert me_response.json()["balance_minor"] > 0
         assert len(me_response.json()["recent_transactions"]) == 10
         assert me_response.json()["recent_transactions"][0]["category"] == "Food & Dining"

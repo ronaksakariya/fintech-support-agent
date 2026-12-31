@@ -86,10 +86,12 @@ async def demo_reset(
 async def me(user: User = Depends(get_current_user)) -> MeResponse:
     cards = await cards_for_user(user.id)
     transactions = await transactions_for_user(user.id, limit=10)
+    profile = PROFILES[TEMPLATES[user.demo_template_id]]
     return MeResponse(
         id=user.id,
         name=user.name,
-        profile=PROFILES[TEMPLATES[user.demo_template_id]].title,
+        profile=profile.title,
+        scenario=profile.scenario,
         balance_minor=user.balance_minor,
         cards=[
             CardResponse(id=card.id, last4=card.last4, network=card.network, status=card.status)

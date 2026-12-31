@@ -4,19 +4,19 @@ title: Fraud Awareness and Account Security
 version: "1"
 ---
 
-This is a fictional demo policy for DemoPay. It provides sample guidance for recognizing suspicious requests and protecting account credentials. It is educational demonstration content and does not replace advice from a real bank, card issuer, or law-enforcement agency.
+This is a fictional demo policy for Meridian. It provides sample guidance for recognizing suspicious requests and protecting account credentials. It is educational demonstration content and does not replace advice from a real bank, card issuer, or law-enforcement agency.
 
 ## Authentication secrets
 
-The company never asks for an OTP, PIN, or CVV. A customer must not disclose a one-time passcode, card PIN, card security code, or account password to someone claiming to be DemoPay support. These values can allow another person to approve a transaction or access an account. Support can explain a policy or investigate a transaction without asking the customer to reveal them.
+The company never asks for an OTP, PIN, or CVV. A customer must not disclose a one-time passcode, card PIN, card security code, or account password to someone claiming to be Meridian support. These values can allow another person to approve a transaction or access an account. Support can explain a policy or investigate a transaction without asking the customer to reveal them.
 
-If a customer receives a request for an OTP, PIN, or CVV, they should not reply with the value, even if the message appears urgent or uses DemoPay’s name. They should stop the conversation and use the official app to contact support. A customer who has already shared a secret should follow the security steps shown in the app and report the incident so the account can be reviewed.
+If a customer receives a request for an OTP, PIN, or CVV, they should not reply with the value, even if the message appears urgent or uses Meridian’s name. They should stop the conversation and use the official app to contact support. A customer who has already shared a secret should follow the security steps shown in the app and report the incident so the account can be reviewed.
 
 ## Recognizing suspicious messages
 
 Fraudulent messages may imitate a company, merchant, delivery service, or government office. They may pressure a customer to act immediately, threaten account closure, promise a refund, or claim that an account is at risk. A familiar logo or display name does not prove that the sender is genuine. Customers should avoid opening unexpected links and should not install software at the request of an unsolicited caller.
 
-DemoPay support will not ask the customer to share a screen, reveal a password, or read an OTP aloud. A request to move money to a “safe account,” reverse a transaction by sending a code, or install a remote-access tool should be treated as suspicious. Customers should close the interaction and contact support through the app instead.
+Meridian support will not ask the customer to share a screen, reveal a password, or read an OTP aloud. A request to move money to a “safe account,” reverse a transaction by sending a code, or install a remote-access tool should be treated as suspicious. Customers should close the interaction and contact support through the app instead.
 
 ## Card and account details
 
@@ -32,4 +32,4 @@ Customers should use the complaint process when an issue remains unresolved or w
 
 ## Safe support interaction
 
-Customers should be cautious about unsolicited contact and should begin a support conversation from the app. They should share only the facts needed to locate a transaction or explain an issue. A support agent should not ask for credentials, a full card number, or remote access. The company’s rule is simple: DemoPay never asks for an OTP, PIN, or CVV. If someone claiming to represent DemoPay asks for one, the customer should refuse and report the request.
+Customers should be cautious about unsolicited contact and should begin a support conversation from the app. They should share only the facts needed to locate a transaction or explain an issue. A support agent should not ask for credentials, a full card number, or remote access. The company’s rule is simple: Meridian never asks for an OTP, PIN, or CVV. If someone claiming to represent Meridian asks for one, the customer should refuse and report the request.

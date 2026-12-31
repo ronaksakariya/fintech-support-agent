@@ -33,7 +33,7 @@ ALIASES.update({"food": "Food & Dining", "dining": "Food & Dining",
                 "movies": "Entertainment & Cinema",
                 "health": "Healthcare", "transport": "Transportation", "subscription": "Subscriptions"})
 DIRECT = {
-    "refuse": "I can only help with your own DemoPay account and DemoPay policies.",
+    "refuse": "I can only help with your own Meridian account and Meridian policies.",
     "clarify": "Could you specify which payment, account detail or policy you want to check?",
     "help": "I can check your balance, compare spending, find payments, explain policies, show your complaints and tickets and help with cards.",
 }
@@ -51,7 +51,7 @@ DATE_MENTION = re.compile(
 CARD_BLOCKING_HOW_TO = re.compile(
     r"(?:please )?(?:how (?:(?:do|can|should) i|to)|what are the steps to|(?:show|tell) me how to) "
     r"block (?:(?:my|a|the) )?(?:(?:debit|credit|visa|mastercard|lost|stolen) ){0,2}card"
-    r"(?: in (?:demopay|the app|the demopay app))?[.!?]*"
+    r"(?: in (?:the app|(?:the )?(?:meridian|demopay)(?: app)?))?[.!?]*"
 )
 
 

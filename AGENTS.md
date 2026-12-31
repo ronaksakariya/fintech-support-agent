@@ -58,6 +58,7 @@ Full spec: docs/implementation-plan.md. Read the relevant sections before starti
 - With the local API running, start the UI from `frontend/` with `npm run dev` and open `http://localhost:3000`.
 - From `frontend/`, run `npm run lint`, `npm run typecheck`, `npm test` and `npm run build`.
 - Run `npm run test:e2e` for the Playwright suite with mocked API responses. Install Chromium if needed with `npx playwright install --only-shell chromium`.
+- Run `npm run test:e2e -- states.spec.ts` for the Meridian picker, customer switching, and recovery states. After changing policy branding, re-ingest the local policies and run the Spec 2 retrieval checks.
 - Provide the user with manual checks for the live chat flows in section 17 of the plan.
 
 ## Phase 0 demo bank commands

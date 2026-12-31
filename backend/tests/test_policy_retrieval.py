@@ -29,7 +29,7 @@ async def test_policy_questions_return_citations_and_unrelated_query_returns_non
     failed = await retrieve_policies(query)
     assert failed[0].section_title == "Failed payments that were debited"
     excerpt = policy_excerpt(failed[0].content, query)
-    assert "5 business days" in excerpt and "same DemoPay balance" in excerpt
+    assert "5 business days" in excerpt and "same Meridian balance" in excerpt
     assert excerpt in failed[0].content and len(excerpt.split()) <= 60
     assert "fictional demo policy" not in excerpt
 

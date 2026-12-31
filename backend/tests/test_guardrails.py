@@ -46,6 +46,7 @@ def test_resume_requires_a_boolean_and_an_action_id():
 @pytest.mark.parametrize(("question", "model_response"), [
     ("How do I block my card?", "block_card"),
     ("How do I block my card?", "help"),
+    ("How do I block my card in the Meridian app?", "block_card"),
     ("What are the steps to block a lost card?", "clarify"),
 ])
 async def test_card_blocking_instructions_are_read_only_and_cited(

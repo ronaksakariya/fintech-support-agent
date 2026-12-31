@@ -5,6 +5,7 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { AccountPanel } from "@/components/account/account-panel";
+import { ScenarioPicker } from "@/components/account/scenario-picker";
 import { AppHeader } from "@/components/app-header";
 import { Welcome } from "@/components/chat/welcome";
 import { ChatComposer } from "@/components/chat/chat-composer";
@@ -33,6 +34,8 @@ export function ChatWorkspace() {
   const [accountRetry, setAccountRetry] = useState(0);
   const [accountReloadKey, setAccountReloadKey] = useState(0);
   const [leaveDialogOpen, setLeaveDialogOpen] = useState(false);
+  const [switchOpen, setSwitchOpen] = useState(false);
+  const [switchingCustomer, setSwitchingCustomer] = useState(false);
   const composer = useRef<HTMLTextAreaElement>(null);
   const abortController = useRef<AbortController | null>(null);
   const requestLock = useRef(false);
@@ -48,6 +51,7 @@ export function ChatWorkspace() {
       if (!response.ok) throw new Error("Couldn’t load account details.");
       const parsed = meResponseSchema.safeParse(await response.json());
       if (!parsed.success) throw new Error("The support service returned invalid account data.");
+      if (signal?.aborted) return;
       setAccount(parsed.data);
       setAccountError(null);
     } catch (cause) {
@@ -276,6 +280,17 @@ export function ChatWorkspace() {
     setDraft("");
   }
 
+  function finishSwitch() {
+    dispatch({ type: "clear" });
+    setDraft("");
+    setAccount(null);
+    setAccountError(null);
+    setAccountLoading(true);
+    if (composer.current) composer.current.style.height = "auto";
+    setSwitchOpen(false);
+    refreshAccount();
+  }
+
   function retryAccount() {
     setAccountLoading(true);
     setAccountError(null);
@@ -287,6 +302,14 @@ export function ChatWorkspace() {
     if (!element) return;
     element.style.height = "auto";
     element.style.height = `${Math.min(element.scrollHeight, 6 * 24 + 24)}px`;
+  }
+
+  function prefillPrompt(prompt: string) {
+    setDraft(prompt);
+    window.requestAnimationFrame(() => {
+      resizeComposer();
+      composer.current?.focus();
+    });
   }
 
   const busy = chat.phase !== "idle";
@@ -305,10 +328,33 @@ export function ChatWorkspace() {
             <span className="hidden sm:inline">New chat</span>
           </button>
           <ThemeToggle compact />
-          <button className="chat-button sm:px-3" aria-label="Switch customer" title="Switch customer" onClick={() => void fetch("/api/session", { method: "DELETE" }).then(() => router.push("/"))} type="button">
-            <ArrowLeftRight aria-hidden="true" size={17} />
-            <span className="hidden sm:inline">Switch customer</span>
-          </button>
+          <Dialog.Root open={switchOpen} onOpenChange={(open) => { if (!switchingCustomer) setSwitchOpen(open); }}>
+            <Dialog.Trigger asChild>
+              <button className="chat-button sm:px-3" aria-label="Switch customer" title="Switch customer" disabled={chat.phase === "streaming" || chat.phase === "resuming"} type="button">
+                <ArrowLeftRight aria-hidden="true" size={17} />
+                <span className="hidden sm:inline">Switch customer</span>
+              </button>
+            </Dialog.Trigger>
+            <Dialog.Portal>
+              <Dialog.Overlay className="fixed inset-0 z-[80] bg-black/50" />
+              <Dialog.Content className="fixed left-1/2 top-1/2 z-[81] flex max-h-[calc(100dvh-2rem)] w-[min(62rem,calc(100%_-_1.5rem))] -translate-x-1/2 -translate-y-1/2 flex-col rounded-[1.5rem] border border-border bg-background text-foreground shadow-xl">
+                <div className="relative shrink-0 border-b border-border px-4 py-4 pr-16 sm:px-6">
+                  <Dialog.Title className="text-lg font-semibold">Switch customer</Dialog.Title>
+                  <Dialog.Description className="mt-1 text-sm text-muted-foreground">
+                    Choose a scenario to start a new chat with another fictional account.
+                  </Dialog.Description>
+                  <Dialog.Close asChild>
+                    <button aria-label="Keep current chat" className="chat-button absolute top-3 right-3 justify-center" disabled={switchingCustomer} type="button">
+                      <X size={19} aria-hidden="true" />
+                    </button>
+                  </Dialog.Close>
+                </div>
+                <div className="chat-scroll min-h-0 overflow-y-auto p-4 sm:p-6">
+                  <ScenarioPicker onSelect={finishSwitch} onPendingChange={setSwitchingCustomer} />
+                </div>
+              </Dialog.Content>
+            </Dialog.Portal>
+          </Dialog.Root>
           <Sheet>
             <SheetTrigger asChild>
               <button className="chat-button lg:hidden" type="button" aria-label="Account">
@@ -329,7 +375,7 @@ export function ChatWorkspace() {
       <div className="flex min-h-0 flex-1">
         <section className={`flex min-h-0 min-w-0 flex-1 flex-col ${empty ? "welcome-pane justify-center" : ""}`} aria-label="Support chat">
           {empty ? (
-            <Welcome account={account} onSend={sendMessage} />
+            <Welcome account={account} onSend={sendMessage} onPrefill={prefillPrompt} />
           ) : (
             <MessageScroller
               confirmation={chat.confirmation}

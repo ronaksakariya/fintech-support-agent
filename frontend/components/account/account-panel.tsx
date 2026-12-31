@@ -2,6 +2,8 @@ import { ChevronDown, LockKeyhole, Wifi } from "lucide-react";
 import { ResetDemo } from "@/components/account/reset-demo";
 import { CopyButton } from "@/components/chat/copy-button";
 import { TransactionStatus } from "@/components/account/transaction-status";
+import { MeridianMark } from "@/components/meridian-mark";
+import { BRAND_NAME } from "@/lib/brand";
 import type { MeResponse } from "@/lib/schemas";
 
 type Props = {
@@ -17,7 +19,7 @@ function BankCard({ card, name }: { card: MeResponse["cards"][number]; name: str
   return (
     <li className="bank-card" data-blocked={blocked}>
       <div className="flex items-center justify-between font-semibold tracking-tight">
-        <span>DemoPay</span>
+        <span className="flex items-center gap-1.5"><MeridianMark className="size-6" />{BRAND_NAME}</span>
         <span className="text-lg font-bold tracking-tighter uppercase italic">{card.network}</span>
       </div>
       <div className="flex items-center gap-2" aria-hidden="true">

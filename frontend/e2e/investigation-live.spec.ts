@@ -24,7 +24,7 @@ async function openChat(page: Page, customer: string) {
   return {
     log,
     reply: log.getByRole("article").filter({
-      has: page.getByText("DemoPay AI", { exact: true }),
+      has: page.getByText("Meridian AI", { exact: true }),
     }).last(),
     async send(text: string) {
       await input.fill(text);

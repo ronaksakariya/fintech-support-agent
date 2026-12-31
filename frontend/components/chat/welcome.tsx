@@ -1,17 +1,21 @@
-import { ArrowUpRight, ArrowLeftRight, CircleHelp, CreditCard, LockKeyhole, ReceiptText, Sparkle } from "lucide-react";
-import { PayMark } from "@/components/app-header";
+import { ArrowUpRight, ArrowLeftRight, CircleHelp, CreditCard, LockKeyhole, ReceiptText } from "lucide-react";
+import { MeridianMark } from "@/components/meridian-mark";
+import { featuredScenarios } from "@/lib/scenarios";
 import type { MeResponse } from "@/lib/schemas";
 
 type Props = {
   account: MeResponse | null;
   onSend: (prompt: string) => void;
+  onPrefill: (prompt: string) => void;
 };
 
-export function Welcome({ account, onSend }: Props) {
+export function Welcome({ account, onSend, onPrefill }: Props) {
   const failed = account?.recent_transactions.find((row) => row.status === "failed" && row.debited);
+  const featured = featuredScenarios.find(({ name }) => name === account?.scenario);
+  const transactions = { title: "Transactions", prompt: "Show my recent transactions", icon: ArrowLeftRight, tone: "primary" };
   const suggestions = [
-    { title: "Transactions", prompt: "Show my recent transactions", icon: ArrowLeftRight, tone: "primary" },
-    failed
+    featured ? { title: featured.name, prompt: featured.prompt, icon: CircleHelp, tone: "mint" } : transactions,
+    featured ? transactions : failed
       ? { title: "Failed payment", prompt: `Why was I debited for the failed payment at ${failed.merchant}?`, icon: ReceiptText, tone: "amber" }
       : { title: "Card status", prompt: "Is my card active?", icon: CreditCard, tone: "mint" },
     { title: "Card policy", prompt: "What is the card blocking policy?", icon: CircleHelp, tone: "primary" },
@@ -21,11 +25,7 @@ export function Welcome({ account, onSend }: Props) {
   return (
     <div className="chat-scroll min-h-0 overflow-y-auto">
       <div className="chat-enter mx-auto w-full max-w-[46rem] px-4 pt-5 pb-3 sm:px-7 sm:pb-5">
-        <div className="welcome-symbol relative mx-auto mb-5 w-fit">
-          <PayMark className="size-14 sm:size-16" />
-          <Sparkle className="absolute -top-1 -right-3 fill-current text-primary" size={17} aria-hidden="true" />
-          <Sparkle className="absolute bottom-1 -left-3 fill-current text-primary/55" size={11} aria-hidden="true" />
-        </div>
+        <div className="welcome-symbol mx-auto mb-5 w-fit"><MeridianMark className="size-14 sm:size-16" sizes="(min-width: 640px) 64px, 56px" /></div>
         <h1 className="text-center text-[clamp(1.65rem,3.3vw,2.25rem)] leading-tight font-semibold tracking-[-0.045em] text-balance">
           How can I help you today?
         </h1>
@@ -38,7 +38,7 @@ export function Welcome({ account, onSend }: Props) {
               className="quick-action group relative flex min-w-0 flex-col items-start gap-2 rounded-2xl border border-border bg-card p-3.5 text-left sm:flex-row sm:gap-3.5 sm:p-5"
               key={title}
               type="button"
-              onClick={() => onSend(prompt)}
+              onClick={() => featured?.prompt === prompt ? onPrefill(prompt) : onSend(prompt)}
             >
               <span className="action-icon grid size-9 shrink-0 place-items-center rounded-xl sm:size-10" data-tone={tone}>
                 <Icon size={19} strokeWidth={1.85} aria-hidden="true" />

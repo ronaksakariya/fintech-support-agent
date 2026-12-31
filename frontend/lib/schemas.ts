@@ -48,6 +48,7 @@ export const meResponseSchema = z.object({
   id: z.string().uuid(),
   name: z.string().min(1),
   profile: z.string().min(1),
+  scenario: z.string().min(1).optional(),
   balance_minor: z.number().int(),
   cards: z.array(cardSchema),
   recent_transactions: z.array(transactionSchema).max(10),

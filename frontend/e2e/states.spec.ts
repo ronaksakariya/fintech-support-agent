@@ -5,14 +5,39 @@ const threadId = `${demoUser.id}:9d63cb1d-225f-4f9b-9757-cf00937926c1`;
 
 test("keeps the picker and chat on the same palette across both themes", async ({ page }) => {
   const failed = { id: "6f8caaef-41d3-5c1a-b0b5-d4cf436e2315", name: "Demo Customer 01", scenario: "Failed payment", profile: "Salaried employee" };
-  const pending = { id: "636ba382-4abb-59a6-a78e-67bdcfef0242", name: "Demo Customer 02", scenario: "Pending payment", profile: "College student" };
+  const duplicate = { id: "636ba382-4abb-59a6-a78e-67bdcfef0242", name: "Demo Customer 03", scenario: "Duplicate charge", profile: "Frequent shopper" };
   await installPickerMocks(page);
-  await page.route("**/api/demo-users", (route) => route.fulfill({ json: [pending, failed] }));
+  await page.route("**/api/demo-users", (route) => route.fulfill({ json: [duplicate, failed] }));
   await page.route("**/api/me", (route) => route.fulfill({ json: { ...accountFixture(), ...failed } }));
   await page.goto("/");
 
+  await expect(page).toHaveTitle("Meridian — Fintech AI Support Agent");
+  const faviconColors = await page.locator('link[rel="icon"]').evaluate(async (element: HTMLLinkElement) => {
+    const response = await fetch(element.href);
+    if (!response.ok || !response.headers.get("content-type")?.includes("image/png")) return null;
+    const icon = await createImageBitmap(await response.blob());
+    const canvas = document.createElement("canvas");
+    canvas.width = icon.width;
+    canvas.height = icon.height;
+    const context = canvas.getContext("2d")!;
+    context.drawImage(icon, 0, 0);
+    const { data } = context.getImageData(0, 0, icon.width, icon.height);
+    let seafoam = 0;
+    let coral = 0;
+    for (let offset = 0; offset < data.length; offset += 4) {
+      const [red, green, blue, alpha] = data.subarray(offset, offset + 4);
+      if (alpha > 200 && green > 150 && green > red + 30) seafoam += 1;
+      if (alpha > 200 && red > 170 && red > green + 38 && red > blue + 38) coral += 1;
+    }
+    return { width: icon.width, seafoam, coral };
+  });
+  expect(faviconColors?.width).toBe(64);
+  expect(faviconColors?.seafoam).toBeGreaterThan(20);
+  expect(faviconColors?.coral).toBeGreaterThan(10);
+  const wordmark = page.locator("header").getByText("Meridian", { exact: true });
+  const mark = page.locator('header img[src*="meridian-mark"]');
   const customer = page.getByRole("button", { name: /Failed payment Demo Customer 01/ });
-  const options = page.getByRole("group", { name: "Demo customers" });
+  const options = page.getByRole("region", { name: "Featured scenarios" });
   const rowCount = () => options.evaluate((grid) =>
     new Set(Array.from(grid.querySelectorAll("button"), (button) => button.offsetTop)).size
   );
@@ -20,6 +45,9 @@ test("keeps the picker and chat on the same palette across both themes", async (
   await toggle.click();
   await page.getByRole("menuitem", { name: "Dark" }).click();
   await expect(page.locator("body")).toHaveCSS("background-color", "rgb(16, 17, 20)");
+  await expect(wordmark).toHaveCSS("color", "rgb(244, 244, 246)");
+  await expect(mark).toBeVisible();
+  await expect.poll(() => mark.evaluate((image: HTMLImageElement) => image.complete && image.naturalWidth > 0)).toBe(true);
   await expect(customer).toHaveCSS("background-color", "rgb(25, 26, 32)");
   await customer.hover();
   await expect(customer).toHaveCSS("background-color", "rgb(19, 59, 54)");
@@ -35,12 +63,62 @@ test("keeps the picker and chat on the same palette across both themes", async (
   await expect(send).toHaveCSS("background-color", "rgb(101, 223, 202)");
   await toggle.click();
   await page.getByRole("menuitem", { name: "Light" }).click();
+  await expect(wordmark).toHaveCSS("color", "rgb(27, 27, 41)");
+  await expect(mark).toBeVisible();
+  await expect.poll(() => mark.evaluate((image: HTMLImageElement) => image.complete && image.naturalWidth > 0)).toBe(true);
   await expect(send).toHaveCSS("background-color", "rgb(15, 118, 110)");
   await page.getByRole("button", { name: "Switch customer" }).click();
+  await expect(page.getByRole("dialog", { name: "Switch customer" })).toBeVisible();
   await customer.hover();
   await expect(customer).toHaveCSS("background-color", "rgb(213, 245, 236)");
 });
 
+test("keeps the chat when a customer switch fails or is dismissed, then starts a clean chat on success", async ({ page }) => {
+  const next = { id: "636ba382-4abb-59a6-a78e-67bdcfef0242", name: "Demo Customer 06", scenario: "Multiple active cards", profile: "Working professional" };
+  let chosenId = demoUser.id;
+  let allowSwitch = false;
+  let streamCalls = 0;
+  await signIn(page);
+  await page.route("**/api/demo-users", (route) => route.fulfill({ json: [demoUser, next] }));
+  await page.route("**/api/session", async (route) => {
+    expect(route.request().method()).toBe("POST");
+    expect(route.request().postDataJSON()).toEqual({ user_id: next.id });
+    if (allowSwitch) chosenId = next.id;
+    await route.fulfill({ status: allowSwitch ? 200 : 503, json: { authenticated: allowSwitch } });
+  });
+  await page.route("**/api/me", (route) => route.fulfill({ json: {
+    ...accountFixture(), ...(chosenId === next.id ? next : {}),
+  } }));
+  await page.route("**/api/chat/stream", async (route) => {
+    streamCalls += 1;
+    await fulfillSse(route, [["token", { text: "You have an active card." }], ["done", { thread_id: threadId }]]);
+  });
+
+  const composer = page.getByRole("textbox", { name: "Message support" });
+  await composer.fill("Is my card active?");
+  await composer.press("Enter");
+  await expect(page.getByText("You have an active card.")).toBeVisible();
+  const switchButton = page.getByRole("button", { name: "Switch customer" });
+  await switchButton.click();
+  const picker = page.getByRole("dialog", { name: "Switch customer" });
+  const nextCustomer = picker.getByRole("button", { name: /Multiple active cards Demo Customer 06/ });
+  await nextCustomer.click();
+  await expect(picker.getByRole("alert")).toHaveText("Couldn’t open this scenario. Try again.");
+  await expect(picker.getByRole("region", { name: "More scenarios" }).getByRole("button", { name: demoUser.name })).toBeVisible();
+  expect(chosenId).toBe(demoUser.id);
+  await picker.getByRole("button", { name: "Keep current chat" }).click();
+  await expect(page.getByText("You have an active card.")).toBeVisible();
+
+  allowSwitch = true;
+  await switchButton.click();
+  await nextCustomer.click();
+  await expect(picker).toBeHidden();
+  await expect(page.getByText("You have an active card.")).toHaveCount(0);
+  await page.getByRole("button", { name: /Multiple active cards How do I block my card/ }).click();
+  await expect(composer).toBeFocused();
+  await expect(composer).toHaveValue("How do I block my card?");
+  expect(streamCalls).toBe(1);
+});
 test("shows customer-load error, retries, and shows empty account data", async ({ page }) => {
   let userFetches = 0;
   await installPickerMocks(page);

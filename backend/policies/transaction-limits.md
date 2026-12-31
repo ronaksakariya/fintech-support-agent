@@ -4,7 +4,7 @@ title: Transaction and ATM Limits
 version: "1"
 ---
 
-This is a fictional demo policy for DemoPay. It describes sample payment and ATM limits by KYC level and how those limits reset. The amounts are invented for demonstration and are not real banking, regulatory, or payment-network limits.
+This is a fictional demo policy for Meridian. It describes sample payment and ATM limits by KYC level and how those limits reset. The amounts are invented for demonstration and are not real banking, regulatory, or payment-network limits.
 
 ## Minimum KYC limits
 
@@ -26,7 +26,7 @@ ATM withdrawals have a separate limit of Rs. 25,000 per day. This ATM limit is i
 
 Daily limits reset at midnight IST. Transactions counted for one day do not continue to consume that day’s allowance after the reset. The reset uses India Standard Time; customers should not assume that a different local time zone controls the reset. A transaction made around midnight should be checked against the displayed status and date in the account.
 
-A request for a temporary limit increase takes 1 business day. The customer should allow that processing period and use the limit currently shown in the app until the request is approved and active. Submitting a request does not itself raise a limit. DemoPay does not guarantee that every increase request will be approved or that an increased amount will apply retroactively to a declined payment.
+A request for a temporary limit increase takes 1 business day. The customer should allow that processing period and use the limit currently shown in the app until the request is approved and active. Submitting a request does not itself raise a limit. Meridian does not guarantee that every increase request will be approved or that an increased amount will apply retroactively to a declined payment.
 
 ## Questions about a declined payment
 

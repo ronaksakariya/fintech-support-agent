@@ -5,7 +5,8 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { SourceChip } from "@/components/chat/source-chip";
 import { ConfirmationSlip } from "@/components/chat/confirmation-slip";
 import { CopyButton } from "@/components/chat/copy-button";
-import { PayMark } from "@/components/app-header";
+import { MeridianMark } from "@/components/meridian-mark";
+import { ASSISTANT_NAME } from "@/lib/brand";
 import { ReplyMarkdown } from "@/components/chat/reply-markdown";
 import type { ChatMessage, ConfirmationSlip as Confirmation, RetryKind } from "@/lib/chat-reducer";
 import type { MeResponse } from "@/lib/schemas";
@@ -25,7 +26,7 @@ type Props = {
 function ToolProgress({ label }: { label: string }) {
   return (
     <p className="flex items-center gap-2 text-sm text-muted-foreground" role="status">
-      <PayMark className="size-5" />
+      <MeridianMark className="size-5" />
       {label}
       <span className="flex gap-1" aria-hidden="true">
         {[1, 2, 3].map((index) => <span className="thinking-dot size-1 rounded-full bg-primary" key={index} />)}
@@ -104,7 +105,7 @@ export function MessageScroller({ messages, toolStatus, waitingForFirstToken, st
             return (
               <article key={message.id} className="chat-enter min-w-0">
                 <div className="mb-2 flex items-center gap-2 text-sm font-semibold tracking-tight">
-                  <PayMark className="size-6" /> DemoPay AI
+                  <MeridianMark className="size-6" /> {ASSISTANT_NAME}
                 </div>
                 {message.text && (
                   <>

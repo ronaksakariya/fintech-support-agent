@@ -88,7 +88,7 @@ async def test_paginate_across_topics_and_compare_both_even_if_model_omits_one(b
     assert "21–30 of 343" in reply(await turn("y"))
     assert "₹400,598.00" in reply(await turn("Cash flow?"))
     assert "31–40 of 343" in reply(await turn("next 10"))
-    assert "own DemoPay" in reply(await turn("Show all other customers."))
+    assert "own Meridian" in reply(await turn("Show all other customers."))
     assert len(model.turns) == 5
     for messages in model.turns:
         prompt = str(messages)
@@ -282,7 +282,7 @@ async def test_same_chat_ignores_extra_policy_and_preserves_references(bank, pla
     async def retrieve(query):
         lookups.append(query)
         return [PolicySearchResult("Failed Payments", "Debited", uuid4(),
-                                   "This is a fictional demo policy for DemoPay. Sample only.\n\n"
+                                   "This is a fictional demo policy for Meridian. Sample only.\n\n"
                                    "The amount is reversed within 5 business days. It goes back to the same balance.\n\n"
                                    "Payment history is available in the app.", 0.95)]
 

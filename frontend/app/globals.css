@@ -96,29 +96,9 @@
 
 :is(button:enabled, summary) { cursor: pointer; }
 
-:is(button, summary):focus-visible {
+:is(a, button, summary):focus-visible {
   outline: 2px solid var(--primary);
   outline-offset: 2px;
-}
-
-/* Two offset loops form the DemoPay monogram. */
-.pay-mark {
-  position: relative;
-  display: block;
-  flex: none;
-  transform: skew(-9deg);
-}
-.pay-mark::before, .pay-mark::after {
-  content: "";
-  position: absolute;
-  inset: 6% 10% 24% 13%;
-  border-radius: 12% 60% 60% 12% / 12% 50% 50% 12%;
-  background: linear-gradient(120deg, #91f1dc, #27b9a8 50%, #0f766e);
-}
-.pay-mark::after {
-  inset: 31% 20% 5% 6%;
-  background: linear-gradient(115deg, #36ceb7, #08736a 75%);
-  mask: radial-gradient(ellipse 38% 49% at 46% 50%, transparent 52%, black 56%);
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -1,4 +1,4 @@
-# Fintech Support Agent
+# Meridian — Fintech AI Support Agent
 
 The project has a deterministic fake bank, a policy knowledge base, and a support API with guarded, confirmation-based agent actions. The Next.js chat UI offers ten fictional customer scenarios.
 

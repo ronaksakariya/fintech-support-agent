@@ -23,6 +23,8 @@ test("streams a policy answer with citation metadata and keeps the JWT out of pa
   const citation = page.getByRole("button", { name: "Citation: Card blocking and lost cards, Blocking a card" });
   await expect(citation).toBeVisible();
   await citation.click();
+  await expect(page.getByText("card-blocking-01")).toBeHidden();
+  await page.getByText("Citation reference", { exact: true }).click();
   await expect(page.getByText("card-blocking-01")).toBeVisible();
   await expect(page.getByText("Reversed")).toBeVisible();
   // Reversals have no net effect on the current balance.

@@ -33,7 +33,7 @@ async def _search(query: str, show_all: bool) -> None:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Search current DemoPay policy documents.")
+    parser = argparse.ArgumentParser(description="Search current Meridian policy documents.")
     parser.add_argument("query", help="Question or phrase to search for")
     parser.add_argument(
         "--show-all",
