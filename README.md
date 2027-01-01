@@ -2,6 +2,14 @@
 
 The project has a deterministic fake bank, a policy knowledge base, and a support API with guarded, confirmation-based agent actions. The Next.js chat UI offers ten fictional customer scenarios.
 
+## Live demo
+
+[Try Meridian](https://meridian-fintech-ai.vercel.app) and select **Failed payment (Demo Customer 01)**. Paste this prompt into chat to see Meridian find the debited payment and explain the reversal timeline with a policy citation.
+
+```text
+Find my failed debited transaction and explain when I will receive my money back with policy sources.
+```
+
 ## Local development
 
 Requirements: Docker Compose, Python 3.12, `uv`, Node.js, and npm. From the repository root, create the local environment file and start only PostgreSQL:
